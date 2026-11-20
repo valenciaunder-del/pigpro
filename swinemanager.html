@@ -265,6 +265,7 @@ tbody td{padding:8px 10px;white-space:nowrap;}
   <div class="nv" onclick="gp('feed-master',this)"><span class="ic">💹</span><span>飼料単価設定</span></div>
   <div class="nv" onclick="gp('feed-purchase',this)"><span class="ic">🌾</span><span>飼料購入記録</span></div>
   <div class="nv" onclick="gp('feed-tank',this)"><span class="ic">🛢️</span><span>飼料タンク管理</span></div>
+  <div class="nv" onclick="gp('headdays',this)"><span class="ic">🗓️</span><span>頭日数・飼料使用推定</span></div>
   <div class="sb-sec">レポート</div>
   <div class="nv" onclick="gp('report',this)"><span class="ic">📋</span><span>月次レポート</span></div>
   <div class="nv" onclick="gp('abl',this)"><span class="ic">🏦</span><span>融資資料（ABL）</span></div>
@@ -2460,6 +2461,31 @@ tbody td{padding:8px 10px;white-space:nowrap;}
   </div>
 </div>
 
+<!-- 頭日数・飼料使用推定 -->
+<div class="page" id="page-headdays">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:16px">
+    <div style="font-size:12px;color:var(--muted)">導入日と出荷・事故の各イベント日との差からロットごとの在場日数（頭日数）を算出し、農場の「1頭1日あたり平均飼料費」を掛けて月別の飼料使用料を推定します。</div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <label class="fl" style="white-space:nowrap">ロット選択</label>
+      <select class="fs" id="hd-lot-sel" onchange="rHeadDays()" style="min-width:260px"></select>
+    </div>
+  </div>
+
+  <div id="hd-all-area">
+    <div class="card">
+      <div class="ch"><span class="ct">月別 在場頭日数・推定飼料使用料（全ロット合算）</span></div>
+      <div class="cb">
+        <table class="pt"><thead><tr><th>月</th><th>在場頭日数</th><th>推定飼料使用料</th></tr></thead><tbody id="hd-all-tbody"></tbody></table>
+        <div style="font-size:11px;color:var(--muted);margin-top:8px">※ 推定飼料使用料 = その月の在場頭日数 × 農場の「1頭1日あたり平均飼料費」（タンク使用量×単価設定、または飼料購入実績から算出）。実際の請求額とは異なる概算値です。ロットを選択すると、そのロットの導入日〜出荷・事故までのイベント内訳を確認できます。</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="hd-lot-area" style="display:none">
+    <div id="hd-lot-content"></div>
+  </div>
+</div>
+
 <!-- FEED TANK -->
 <div class="page" id="page-feed-tank">
   <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:16px">
@@ -4604,6 +4630,64 @@ function estimateHeadDaysForMonth(farm, mon) {
   return estHead * daysInMonth;
 }
 
+// ══════════════════════════════════════════════
+// ロット別 頭日数・飼料使用推定（専用計算ページ用）
+// 導入日と各イベント（出荷・事故）の日付の差から、頭数が減っていく各区間の
+// 「頭数×日数」を積算し、月別の在場頭日数（頭日数）を正確に算出する。
+// ══════════════════════════════════════════════
+function _hdRawDays(from, to) {
+  return Math.round((new Date(to+'T00:00:00') - new Date(from+'T00:00:00')) / 86400000);
+}
+
+function calcLotEventHeadDays(lot) {
+  if(!lot || !lot.start_date || !lot.count) return null;
+
+  const ships = DATA.ships.filter(s=>s.lot_id===lot.id && s.shipped_at && s.count>0)
+    .map(s=>({ type:'出荷', date:s.shipped_at, count:s.count }));
+  const deaths = DATA.deaths.filter(d=>d.lot_id===lot.id && d.date && d.count>0 && d.category!=='廃棄（出荷後）')
+    .map(d=>({ type:'事故', date:d.date, count:d.count }));
+  const events = [...ships, ...deaths].sort((a,b)=> a.date<b.date?-1:(a.date>b.date?1:0));
+
+  const todayStr = new Date().toISOString().slice(0,10);
+  const stillActive = calcCurrentHead(lot) > 0;
+
+  let curHead = lot.count;
+  let curDate = lot.start_date;
+  const rows = [];
+  const monthlyHD = {};
+
+  const addSpan = (head, fromDate, toDateExcl) => {
+    if(head<=0) return;
+    let d = new Date(fromDate+'T00:00:00');
+    const end = new Date(toDateExcl+'T00:00:00');
+    while(d < end) {
+      const mon = d.toISOString().slice(0,7);
+      monthlyHD[mon] = (monthlyHD[mon]||0) + head;
+      d.setDate(d.getDate()+1);
+    }
+  };
+
+  events.forEach(ev => {
+    const days = Math.max(0, _hdRawDays(curDate, ev.date));
+    if(days>0) addSpan(curHead, curDate, ev.date);
+    const ageDays = Math.max(0, _hdRawDays(lot.start_date, ev.date));
+    rows.push({ type: ev.type, date: ev.date, ageDays, count: ev.count, days, headDays: curHead*days });
+    curHead = Math.max(0, curHead - ev.count);
+    curDate = ev.date;
+  });
+
+  if(stillActive && curHead>0) {
+    const days = Math.max(0, _hdRawDays(curDate, todayStr));
+    if(days>0) {
+      addSpan(curHead, curDate, todayStr);
+      rows.push({ type:'現在在場', date: todayStr, ageDays: Math.max(0,_hdRawDays(lot.start_date, todayStr)), count: curHead, days, headDays: curHead*days });
+    }
+  }
+
+  const totalHeadDays = Object.values(monthlyHD).reduce((a,b)=>a+b,0);
+  return { lot, rows, monthlyHD, totalHeadDays, introCount: lot.count };
+}
+
 // 農場の実績ベース平均ADG（頭数加重平均）を算出
 // 優先順位: ①出荷完了ロットの実績 → ②未完了ロットも含めた実出荷データ → ③農場のADG目標値（実績が皆無の場合のみ）
 function calcFarmActualAdg(farm, cutoffDate) {
@@ -5071,7 +5155,7 @@ function updateSBInfo() {
 // ══════════════════════════════════════════════
 // NAVIGATION
 // ══════════════════════════════════════════════
-const PTL = { dashboard:'ダッシュボード',lot:'ロット管理',performance:'成績分析',shipping:'出荷管理',slaughter:'仕切書取込（FAX）','sl-history':'仕切書履歴','carcass-analysis':'枝肉分析','price-analysis':'枝肉単価分析','production-cost':'生産コスト',pnl:'収支比較',cost:'コスト管理',sales:'売上・利益','monthly-sales':'月次売上明細',accident:'事故損失・在庫評価',daily:'日次表','feed-master':'飼料単価設定','feed-purchase':'飼料購入記録','feed-tank':'飼料タンク管理',inventory:'在庫・飼料管理',report:'月次レポート',abl:'融資資料（ABL）','mf-import':'MF取込（マネーフォワード）',confirm:'月次確定' };
+const PTL = { dashboard:'ダッシュボード',lot:'ロット管理',performance:'成績分析',shipping:'出荷管理',slaughter:'仕切書取込（FAX）','sl-history':'仕切書履歴','carcass-analysis':'枝肉分析','price-analysis':'枝肉単価分析','production-cost':'生産コスト',pnl:'収支比較',cost:'コスト管理',sales:'売上・利益','monthly-sales':'月次売上明細',accident:'事故損失・在庫評価',daily:'日次表','feed-master':'飼料単価設定','feed-purchase':'飼料購入記録','feed-tank':'飼料タンク管理',headdays:'頭日数・飼料使用推定',inventory:'在庫・飼料管理',report:'月次レポート',abl:'融資資料（ABL）','mf-import':'MF取込（マネーフォワード）',confirm:'月次確定' };
 
 function gp(id, el) {
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
@@ -5297,6 +5381,7 @@ function renderPage(id) {
   if(id==='feed-master')   rFeedMaster();
   if(id==='feed-purchase') { rFeedPurchase(); fillFeedBrandSelects(); onFpBrandChange(); }
   if(id==='feed-tank')     rFeedTank();
+  if(id==='headdays')     rHeadDays();
   if(id==='report')     rReport();
   if(id==='abl')        rAbl();
   if(id==='mf-import')  rMfHistory();
@@ -17207,6 +17292,123 @@ function rInvCheck() {
         </tr>`).join('')
       : `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:20px">${monFrom}〜${mon}のタンク残量データがありません</td></tr>`;
   }
+}
+
+// ══════════════════════════════════════════════
+// 頭日数・飼料使用推定ページ
+// ══════════════════════════════════════════════
+function rHeadDays() {
+  const lots = (CF==='both' ? DATA.lots : DATA.lots.filter(l=>l.farm===CF))
+    .filter(l=>l.start_date).sort((a,b)=> b.start_date.localeCompare(a.start_date));
+
+  const sel = document.getElementById('hd-lot-sel');
+  if(sel) {
+    const curVal = sel.value;
+    sel.innerHTML = '<option value="">－ 全ロット（月次集計） －</option>' +
+      lots.map(l=>`<option value="${l.id}">${l.id}（${FARMS[l.farm]?.short||l.farm} / 導入${l.start_date} / ${(l.count||0).toLocaleString()}頭）</option>`).join('');
+    if(lots.some(l=>String(l.id)===curVal)) sel.value = curVal;
+  }
+
+  const lotId = sel ? sel.value : '';
+  const allArea = document.getElementById('hd-all-area');
+  const lotArea = document.getElementById('hd-lot-area');
+  if(lotId) {
+    allArea.style.display = 'none';
+    lotArea.style.display = '';
+    rHeadDaysLotDetail(lots.find(l=>String(l.id)===lotId));
+  } else {
+    lotArea.style.display = 'none';
+    allArea.style.display = '';
+    rHeadDaysAll(lots);
+  }
+}
+
+function rHeadDaysAll(lots) {
+  const farms = CF==='both' ? ['farm1','farm2'] : [CF];
+  const monthly = {}; // { mon: { farm1: headDays, farm2: headDays } }
+
+  farms.forEach(f => {
+    lots.filter(l=>l.farm===f).forEach(l => {
+      const r = calcLotEventHeadDays(l);
+      if(!r) return;
+      Object.entries(r.monthlyHD).forEach(([mon, hd]) => {
+        monthly[mon] = monthly[mon] || {};
+        monthly[mon][f] = (monthly[mon][f]||0) + hd;
+      });
+    });
+  });
+
+  const months = Object.keys(monthly).sort();
+  let gTotalHD = 0, gTotalCost = 0;
+  const rowsHtml = months.map(mon => {
+    let rowHD = 0, rowCost = 0;
+    farms.forEach(f => {
+      const hd = monthly[mon][f] || 0;
+      if(hd<=0) return;
+      const rate = calcDailyFeedCostPerHead(f, mon, mon) || 0;
+      rowHD += hd;
+      rowCost += hd * rate;
+    });
+    gTotalHD += rowHD; gTotalCost += rowCost;
+    const [y,m] = mon.split('-');
+    return `<tr><td>${y}年${m}月</td><td class="mn">${rowHD.toLocaleString()}</td><td class="mn">${fM(rowCost)}</td></tr>`;
+  }).join('');
+
+  document.getElementById('hd-all-tbody').innerHTML = (rowsHtml || '<tr><td colspan="3" style="text-align:center;color:var(--muted)">データがありません</td></tr>') +
+    `<tr class="rct" style="font-weight:700"><td>合計</td><td class="mn">${gTotalHD.toLocaleString()}</td><td class="mn">${fM(gTotalCost)}</td></tr>`;
+}
+
+function rHeadDaysLotDetail(lot) {
+  const box = document.getElementById('hd-lot-content');
+  if(!box) return;
+  if(!lot) { box.innerHTML = ''; return; }
+
+  const r = calcLotEventHeadDays(lot);
+  if(!r) {
+    box.innerHTML = `<div class="card"><div class="cb" style="color:var(--muted)">このロットは計算できません（導入日・導入頭数が未入力です）</div></div>`;
+    return;
+  }
+
+  const eventRowsHtml = r.rows.map(ev => `<tr>
+      <td>${ev.type}</td>
+      <td>${ev.date}</td>
+      <td class="mn">${ev.ageDays}日</td>
+      <td class="mn">${ev.count.toLocaleString()}</td>
+      <td class="mn">${ev.days}日</td>
+      <td class="mn">${ev.headDays.toLocaleString()}</td>
+    </tr>`).join('');
+  const totalCount = r.rows.reduce((a,x)=>a+x.count, 0);
+  const avgDays = totalCount>0 ? (r.totalHeadDays/totalCount).toFixed(1) : '-';
+
+  const monthRowsHtml = Object.keys(r.monthlyHD).sort().map(mon => {
+    const hd = r.monthlyHD[mon];
+    const rate = calcDailyFeedCostPerHead(lot.farm, mon, mon) || 0;
+    const cost = hd * rate;
+    const [y,m] = mon.split('-');
+    return `<tr><td>${y}年${m}月</td><td class="mn">${hd.toLocaleString()}</td><td class="mn">${fM(cost)}</td></tr>`;
+  }).join('');
+
+  box.innerHTML = `
+    <div class="card mb18">
+      <div class="ch"><span class="ct">${lot.id} 導入〜イベント内訳</span>${fb(lot.farm)}</div>
+      <div class="cb">
+        <div class="sr"><span class="sl">導入日</span><span class="sv nn">${lot.start_date}</span></div>
+        <div class="sr"><span class="sl">導入頭数</span><span class="sv nn">${r.introCount.toLocaleString()}頭</span></div>
+        <table class="pt" style="margin-top:12px"><thead><tr>
+            <th>イベント種別</th><th>月日</th><th>導入後日齢</th><th>頭数</th><th>在場日数</th><th>頭日数（頭数×日数）</th>
+          </tr></thead><tbody>${eventRowsHtml || '<tr><td colspan="6" style="text-align:center;color:var(--muted)">出荷・事故データがありません</td></tr>'}</tbody></table>
+        <div class="sr" style="margin-top:10px;border-top:1px solid var(--border);padding-top:10px"><span class="sl">頭日数合計</span><span class="sv nn">${r.totalHeadDays.toLocaleString()}</span></div>
+        <div class="sr"><span class="sl">平均在場日数</span><span class="sv nn">${avgDays}日</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="ch"><span class="ct">月別 在場頭日数・推定飼料使用料</span></div>
+      <div class="cb">
+        <table class="pt"><thead><tr><th>月</th><th>在場頭日数</th><th>推定飼料使用料</th></tr></thead>
+          <tbody>${monthRowsHtml || '<tr><td colspan="3" style="text-align:center;color:var(--muted)">データがありません</td></tr>'}</tbody></table>
+        <div style="font-size:11px;color:var(--muted);margin-top:8px">※ 推定飼料使用料 = その月の在場頭日数 × 農場の「1頭1日あたり平均飼料費」（タンク使用量×単価設定、または飼料購入実績から算出）。豚舎別の実際の配分とは異なる概算値です。</div>
+      </div>
+    </div>`;
 }
 
 function rFeedTank() {

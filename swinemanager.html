@@ -253,6 +253,7 @@ tbody td{padding:8px 10px;white-space:nowrap;}
   <div class="nv" onclick="gp('sl-history',this)"><span class="ic">📋</span><span>仕切書履歴</span></div>
   <div class="nv" onclick="gp('carcass-analysis',this)"><span class="ic">📊</span><span>枝肉分析</span></div>
   <div class="nv" onclick="gp('price-analysis',this)"><span class="ic">💱</span><span>枝肉単価分析</span></div>
+  <div class="nv" onclick="gp('sim',this)"><span class="ic">🧮</span><span>販売条件シミュレーター</span></div>
   <div class="sb-sec">収支管理</div>
   <div class="nv" onclick="gp('pnl',this)"><span class="ic">💹</span><span>収支比較</span></div>
   <div class="nv" onclick="gp('cost',this)"><span class="ic">💴</span><span>コスト管理</span></div>
@@ -1935,6 +1936,93 @@ tbody td{padding:8px 10px;white-space:nowrap;}
       </tr></thead>
       <tbody id="pa-barn-tb"></tbody>
     </table></div>
+  </div>
+</div>
+
+<!-- 販売条件シミュレーター -->
+<div class="page" id="page-sim">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:16px">
+    <div style="font-size:12px;color:var(--muted)">実際の出荷実績（頭別の枝肉重量・格付け・性別）に、新しい建値・飼料価格・条件を当てはめて売上・粗利の変化を試算します。</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <select class="fs" id="sim-from-y" onchange="syncMon('sim-from');rSim()" style="width:72px"></select><select class="fs" id="sim-from-m" onchange="syncMon('sim-from');rSim()" style="width:52px"></select><input type="hidden" id="sim-from">
+      <span style="color:var(--muted)">〜</span>
+      <select class="fs" id="sim-to-y" onchange="syncMon('sim-to');rSim()" style="width:72px"></select><select class="fs" id="sim-to-m" onchange="syncMon('sim-to');rSim()" style="width:52px"></select><input type="hidden" id="sim-to">
+    </div>
+  </div>
+
+  <div class="g2 mb18" style="align-items:start">
+    <!-- 新条件 入力 -->
+    <div class="card" style="margin-bottom:0;border-top:3px solid var(--accent)">
+      <div class="ch"><span class="ct">新条件（シミュレーション入力）</span>
+        <button class="btn bp sm" onclick="rSim()">▶ 試算する</button>
+      </div>
+      <div class="cb">
+        <div class="fg3 mb16">
+          <div class="fg"><label class="fl">建値（円/kg・税別）</label><input class="fi" type="number" id="sim-kenne" value="600"></div>
+          <div class="fg"><label class="fl">手数料（円/頭）</label><input class="fi" type="number" id="sim-fee" value="200"></div>
+          <div class="fg"><label class="fl">子豚単価（円/頭・税別）</label><input class="fi" type="number" id="sim-piglet" value="20500"></div>
+        </div>
+        <div class="fg3 mb16">
+          <div class="fg"><label class="fl">子豚用飼料（円/t・税別）</label><input class="fi" type="number" id="sim-feed-p" value="64130"></div>
+          <div class="fg"><label class="fl">肉豚用飼料（円/t・税別）</label><input class="fi" type="number" id="sim-feed-f" value="60820"></div>
+        </div>
+        <div class="sep" style="margin:4px 0 14px"></div>
+        <div style="font-size:11px;color:var(--muted2);margin-bottom:8px">格付け別 単価条件（建値に対する加減算・重量帯による追加増減）</div>
+        <table class="pt" style="margin-bottom:14px"><thead><tr>
+            <th>格付け</th><th>建値調整(円/kg)</th><th>適正範囲 下限kg</th><th>適正範囲 上限kg</th><th>範囲外 追加調整(円/kg)</th>
+          </tr></thead><tbody>
+          <tr>
+            <td style="color:var(--accent);font-weight:700">上</td>
+            <td><input class="fi" style="padding:6px 8px" type="number" id="sim-g-上-adj" value="12"></td>
+            <td colspan="2"><label style="font-size:11px;color:var(--muted)"><input type="checkbox" id="sim-g-上-norange" checked onchange="document.getElementById('sim-g-上-low').disabled=document.getElementById('sim-g-上-high').disabled=this.checked"> 規定なし</label></td>
+            <td><input class="fi" style="padding:6px 8px" type="number" id="sim-g-上-pen" value="0"></td>
+          </tr>
+          <tr style="display:none"><td></td><td></td><td><input class="fi" style="padding:6px 8px" type="number" id="sim-g-上-low" value="0" disabled></td><td><input class="fi" style="padding:6px 8px" type="number" id="sim-g-上-high" value="999" disabled></td><td></td></tr>
+          <tr>
+            <td style="color:var(--accent2);font-weight:700">中</td>
+            <td><input class="fi" style="padding:6px 8px" type="number" id="sim-g-中-adj" value="12"></td>
+            <td><input class="fi" style="padding:6px 8px" type="number" id="sim-g-中-low" value="71.0"></td>
+            <td><input class="fi" style="padding:6px 8px" type="number" id="sim-g-中-high" value="85.0"></td>
+            <td><input class="fi" style="padding:6px 8px" type="number" id="sim-g-中-pen" value="-30"></td>
+          </tr>
+          <tr>
+            <td style="color:var(--warn);font-weight:700">並</td>
+            <td><input class="fi" style="padding:6px 8px" type="number" id="sim-g-並-adj" value="-55"></td>
+            <td><input class="fi" style="padding:6px 8px" type="number" id="sim-g-並-low" value="70.0"></td>
+            <td><input class="fi" style="padding:6px 8px" type="number" id="sim-g-並-high" value="85.0"></td>
+            <td><input class="fi" style="padding:6px 8px" type="number" id="sim-g-並-pen" value="-30"></td>
+          </tr>
+        </tbody></table>
+        <div style="font-size:11px;color:var(--muted2);margin-bottom:8px">等外（規格外重量）：小貫・大貫のしきい値と性別ごとの単価（円/kg）</div>
+        <table class="pt"><thead><tr><th></th><th>しきい値(kg)</th><th>単価 ♂（円/kg）</th><th>単価 ♀（円/kg）</th></tr></thead><tbody>
+          <tr><td>小貫（以下）</td><td><input class="fi" style="padding:6px 8px" type="number" id="sim-ko-kg" value="62.0"></td>
+            <td><input class="fi" style="padding:6px 8px" type="number" id="sim-ko-m" value="260"></td>
+            <td><input class="fi" style="padding:6px 8px" type="number" id="sim-ko-f" value="260"></td></tr>
+          <tr><td>大貫（以上）</td><td><input class="fi" style="padding:6px 8px" type="number" id="sim-oo-kg" value="90.0"></td>
+            <td><input class="fi" style="padding:6px 8px" type="number" id="sim-oo-m" value="260"></td>
+            <td><input class="fi" style="padding:6px 8px" type="number" id="sim-oo-f" value="280"></td></tr>
+        </tbody></table>
+        <div style="font-size:10px;color:var(--muted);margin-top:8px">※ しきい値の中間に入る「等外」頭（小貫・大貫どちらにも該当しない規格外）は相対取引のため、実績の単価をそのまま使用します。</div>
+      </div>
+    </div>
+
+    <!-- 現行実績 -->
+    <div class="card" style="margin-bottom:0;border-top:3px solid var(--muted2)">
+      <div class="ch"><span class="ct">現行実績（選択期間の仕切書データ）</span><span id="sim-actual-badge" class="bdg gr">-</span></div>
+      <div class="cb" id="sim-actual-box" style="font-size:13px;color:var(--muted)">データを読み込み中...</div>
+    </div>
+  </div>
+
+  <!-- 結果比較 -->
+  <div class="card" id="sim-result-card" style="display:none">
+    <div class="ch"><span class="ct">試算結果：現行実績 vs 新条件シミュレーション</span></div>
+    <div class="cb">
+      <div class="kgrid mb18" style="grid-template-columns:repeat(4,1fr)" id="sim-result-kpi"></div>
+      <table class="pt"><thead><tr><th></th><th>現行実績</th><th>新条件シミュレーション</th><th>差額</th></tr></thead>
+        <tbody id="sim-result-tb"></tbody>
+      </table>
+      <div style="font-size:11px;color:var(--muted);margin-top:10px">※ 格付け（上/中/並/等外）は実績の判定をそのまま使用し、建値・重量帯条件・飼料価格・子豚単価のみ新条件に差し替えて再計算した概算値です。実際の取引条件とは異なる場合があります。</div>
+    </div>
   </div>
 </div>
 
@@ -5155,7 +5243,7 @@ function updateSBInfo() {
 // ══════════════════════════════════════════════
 // NAVIGATION
 // ══════════════════════════════════════════════
-const PTL = { dashboard:'ダッシュボード',lot:'ロット管理',performance:'成績分析',shipping:'出荷管理',slaughter:'仕切書取込（FAX）','sl-history':'仕切書履歴','carcass-analysis':'枝肉分析','price-analysis':'枝肉単価分析','production-cost':'生産コスト',pnl:'収支比較',cost:'コスト管理',sales:'売上・利益','monthly-sales':'月次売上明細',accident:'事故損失・在庫評価',daily:'日次表','feed-master':'飼料単価設定','feed-purchase':'飼料購入記録','feed-tank':'飼料タンク管理',headdays:'頭日数・飼料使用推定',inventory:'在庫・飼料管理',report:'月次レポート',abl:'融資資料（ABL）','mf-import':'MF取込（マネーフォワード）',confirm:'月次確定' };
+const PTL = { dashboard:'ダッシュボード',lot:'ロット管理',performance:'成績分析',shipping:'出荷管理',slaughter:'仕切書取込（FAX）','sl-history':'仕切書履歴','carcass-analysis':'枝肉分析','price-analysis':'枝肉単価分析',sim:'販売条件シミュレーター','production-cost':'生産コスト',pnl:'収支比較',cost:'コスト管理',sales:'売上・利益','monthly-sales':'月次売上明細',accident:'事故損失・在庫評価',daily:'日次表','feed-master':'飼料単価設定','feed-purchase':'飼料購入記録','feed-tank':'飼料タンク管理',headdays:'頭日数・飼料使用推定',inventory:'在庫・飼料管理',report:'月次レポート',abl:'融資資料（ABL）','mf-import':'MF取込（マネーフォワード）',confirm:'月次確定' };
 
 function gp(id, el) {
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
@@ -5371,6 +5459,7 @@ function renderPage(id) {
   if(id==='sl-history') rSlHistory();
   if(id==='carcass-analysis') rCarcass();
   if(id==='price-analysis')  rPriceAnalysis();
+  if(id==='sim')         rSim();
   if(id==='pnl')        rPnL();
   if(id==='cost')       rCost();
   if(id==='sales')      rSales();
@@ -15874,6 +15963,155 @@ function calcBlendedFeedPricePerKg(farm, from, to) {
     });
   });
   return totalT > 0 ? (totalCost/totalT)/1000 : 0; // 円/kg
+}
+
+// ══════════════════════════════════════════════
+// 販売条件シミュレーター
+// 実際の仕切書明細（頭別の枝肉重量・格付け・性別）に、建値・重量帯条件・
+// 飼料価格・子豚単価などの新条件を当てはめて売上・粗利の変化を試算する。
+// 格付け（上/中/並/等外）そのものは実績の判定を使用し、単価のみ差し替える。
+// ══════════════════════════════════════════════
+function fmtDiffYen(v) {
+  const sign = v>=0?'+':'';
+  const color = v>=0 ? 'var(--accent)' : 'var(--danger)';
+  return `<span style="color:${color};font-weight:600">${sign}${fM(v)}</span>`;
+}
+function fmtDiffYenPerKg(v) {
+  const sign = v>=0?'+':'';
+  const color = v>=0 ? 'var(--accent)' : 'var(--danger)';
+  return `<span style="color:${color};font-weight:600">${sign}¥${Math.round(v).toLocaleString()}/kg</span>`;
+}
+
+function rSim() {
+  const farm = CF==='both' ? 'all' : CF;
+  const from = document.getElementById('sim-from')?.value || '';
+  const to   = document.getElementById('sim-to')?.value || '';
+
+  const badge = document.getElementById('sim-actual-badge');
+  const box = document.getElementById('sim-actual-box');
+  const resultCard = document.getElementById('sim-result-card');
+  if(!badge || !box) return;
+
+  const rows = DATA.slaughterDetail.filter(r => {
+    if(farm!=='all' && r.farm!==farm) return false;
+    const m = (r.shipped_at||'').slice(0,7);
+    if(from && m < from) return false;
+    if(to   && m > to)   return false;
+    return r.unit_price>0 && r.carcass_weight>0;
+  });
+
+  if(!rows.length) {
+    badge.textContent = '0頭';
+    box.innerHTML = '<div style="color:var(--muted)">選択した期間・農場の仕切書データがありません。</div>';
+    resultCard.style.display = 'none';
+    return;
+  }
+  badge.textContent = rows.length.toLocaleString()+'頭';
+
+  // ── 実績集計 ──
+  const gs = gradeStats(rows);
+  const avgWeight = avg(rows,'carcass_weight');
+  const totalWeight = rows.reduce((a,r)=>a+r.carcass_weight,0);
+  const actualRevenue = rows.reduce((a,r)=>a+(r.amount || (r.unit_price*r.carcass_weight)), 0);
+  const actualAvgPrice = totalWeight>0 ? actualRevenue/totalWeight : 0;
+
+  const farms = farm==='all' ? ['farm1','farm2'] : [farm];
+  let pigletT = 0, finisherT = 0;
+  farms.forEach(f => {
+    const months = [...new Set(DATA.feedTank.filter(r=>r.farm===f && r.date).map(r=>r.date.slice(0,7)))]
+      .filter(m => (!from || m>=from) && (!to || m<=to));
+    months.forEach(mon => {
+      const u = calcMonthlyUsage(DATA.feedTank, f, mon);
+      pigletT += u.piglet||0; finisherT += u.finisher||0;
+    });
+  });
+  const blendedPrice = calcBlendedFeedPricePerKg(farm, from, to); // 円/kg
+  const actualFeedCost = blendedPrice ? (pigletT+finisherT)*1000*blendedPrice : 0;
+
+  const periodLots = DATA.lots.filter(l=>(farm==='all'||l.farm===farm) && l.price>0 &&
+    (!from || (l.start_date||'').slice(0,7)>=from) && (!to || (l.start_date||'').slice(0,7)<=to));
+  const allFarmLots = DATA.lots.filter(l=>(farm==='all'||l.farm===farm) && l.price>0);
+  const avgPigletPriceActual = periodLots.length ? avg(periodLots,'price') : avg(allFarmLots,'price');
+  const actualPigletCost = avgPigletPriceActual * rows.length;
+
+  const actualGrossProfit = actualRevenue - actualFeedCost - actualPigletCost;
+
+  box.innerHTML = `
+    <div class="sr"><span class="sl">分析頭数</span><span class="sv nn">${rows.length.toLocaleString()}頭</span></div>
+    <div class="sr"><span class="sl">平均枝肉重量</span><span class="sv nn">${avgWeight.toFixed(1)}kg</span></div>
+    <div class="sr"><span class="sl">格付け比率（上/中/並/等外）</span><span class="sv nn">${gs.上率}% / ${gs.中率}% / ${gs.並率}% / ${gs.等外率}%</span></div>
+    <div class="sr"><span class="sl">実績平均単価</span><span class="sv nn">¥${Math.round(actualAvgPrice).toLocaleString()}/kg</span></div>
+    <div class="sr" style="border-top:1px solid var(--border);padding-top:8px;margin-top:4px"><span class="sl">実績売上高</span><span class="sv ng">${fM(actualRevenue)}</span></div>
+    <div class="sr"><span class="sl">実績飼料費（概算・子豚用${pigletT.toFixed(1)}t＋肉豚用${finisherT.toFixed(1)}t）</span><span class="sv nb">${fM(actualFeedCost)}</span></div>
+    <div class="sr"><span class="sl">実績子豚導入費（概算・平均¥${Math.round(avgPigletPriceActual).toLocaleString()}/頭）</span><span class="sv nb">${fM(actualPigletCost)}</span></div>
+    <div class="sr" style="border-top:1px solid var(--border);padding-top:8px;margin-top:4px"><span class="sl" style="font-weight:700">実績粗利（概算）</span><span class="sv" style="font-weight:700;color:${actualGrossProfit>=0?'var(--accent)':'var(--danger)'}">${fM(actualGrossProfit)}</span></div>`;
+
+  // ── 新条件 入力値の取得 ──
+  const kenne = parseFloat(document.getElementById('sim-kenne')?.value) || 0;
+  const fee = parseFloat(document.getElementById('sim-fee')?.value) || 0;
+  const pigletPrice = parseFloat(document.getElementById('sim-piglet')?.value) || 0;
+  const feedPPrice = parseFloat(document.getElementById('sim-feed-p')?.value) || 0; // 円/t
+  const feedFPrice = parseFloat(document.getElementById('sim-feed-f')?.value) || 0; // 円/t
+
+  const rules = {};
+  ['上','中','並'].forEach(gr => {
+    rules[gr] = {
+      adj: parseFloat(document.getElementById(`sim-g-${gr}-adj`)?.value) || 0,
+      noRange: gr==='上' ? !!document.getElementById('sim-g-上-norange')?.checked : false,
+      low: parseFloat(document.getElementById(`sim-g-${gr}-low`)?.value),
+      high: parseFloat(document.getElementById(`sim-g-${gr}-high`)?.value),
+      pen: parseFloat(document.getElementById(`sim-g-${gr}-pen`)?.value) || 0,
+    };
+  });
+  const koKg = parseFloat(document.getElementById('sim-ko-kg')?.value) || 0;
+  const ooKg = parseFloat(document.getElementById('sim-oo-kg')?.value) || 999;
+  const koM = parseFloat(document.getElementById('sim-ko-m')?.value) || 0;
+  const koF = parseFloat(document.getElementById('sim-ko-f')?.value) || 0;
+  const ooM = parseFloat(document.getElementById('sim-oo-m')?.value) || 0;
+  const ooF = parseFloat(document.getElementById('sim-oo-f')?.value) || 0;
+
+  function simPrice(r) {
+    const w = r.carcass_weight;
+    if(r.grade==='等外') {
+      if(w <= koKg) return r.sex==='雌' ? koF : koM;
+      if(w >= ooKg) return r.sex==='雌' ? ooF : ooM;
+      return r.unit_price; // 小貫・大貫どちらにも該当しない規格外は相対→実績単価を使用
+    }
+    const rule = rules[r.grade];
+    if(!rule) return r.unit_price;
+    let price = kenne + rule.adj;
+    if(!rule.noRange && !isNaN(rule.low) && !isNaN(rule.high)) {
+      if(w < rule.low || w >= rule.high) price += rule.pen;
+    }
+    return price;
+  }
+
+  let simRevenueGross = 0;
+  rows.forEach(r => { simRevenueGross += simPrice(r) * r.carcass_weight; });
+  const simRevenue = simRevenueGross - (fee * rows.length);
+  const simAvgPrice = totalWeight>0 ? simRevenueGross/totalWeight : 0;
+
+  const simFeedCost = (pigletT*feedPPrice) + (finisherT*feedFPrice);
+  const simPigletCost = pigletPrice * rows.length;
+  const simGrossProfit = simRevenue - simFeedCost - simPigletCost;
+
+  resultCard.style.display = '';
+  const diff = simGrossProfit - actualGrossProfit;
+  document.getElementById('sim-result-kpi').innerHTML = `
+    <div class="kcard c"><div class="kl">現行 粗利（概算）</div><div class="kv">${fM(actualGrossProfit)}</div></div>
+    <div class="kcard ${simGrossProfit>=0?'g':'r'}"><div class="kl">新条件 粗利（概算）</div><div class="kv">${fM(simGrossProfit)}</div></div>
+    <div class="kcard ${diff>=0?'g':'r'}"><div class="kl">差額</div><div class="kv">${diff>=0?'+':''}${fM(diff)}</div></div>
+    <div class="kcard o"><div class="kl">1頭あたり差額</div><div class="kv">${diff>=0?'+':''}¥${Math.round(diff/rows.length).toLocaleString()}</div></div>`;
+
+  const resultRows = [
+    ['平均単価（手数料控除前）', `¥${Math.round(actualAvgPrice).toLocaleString()}/kg`, `¥${Math.round(simAvgPrice).toLocaleString()}/kg`, fmtDiffYenPerKg(simAvgPrice-actualAvgPrice)],
+    ['売上高', fM(actualRevenue), fM(simRevenue), fmtDiffYen(simRevenue-actualRevenue)],
+    ['飼料費（概算）', fM(actualFeedCost), fM(simFeedCost), fmtDiffYen(simFeedCost-actualFeedCost)],
+    ['子豚導入費（概算）', fM(actualPigletCost), fM(simPigletCost), fmtDiffYen(simPigletCost-actualPigletCost)],
+    ['粗利（概算）', fM(actualGrossProfit), fM(simGrossProfit), fmtDiffYen(diff)],
+  ];
+  document.getElementById('sim-result-tb').innerHTML = resultRows.map(([lbl,a,b,d]) => `
+    <tr><td style="font-weight:600">${lbl}</td><td class="mn">${a}</td><td class="mn" style="font-weight:600">${b}</td><td class="mn">${d}</td></tr>`).join('');
 }
 
 function rWeightProfitAnalysis() {

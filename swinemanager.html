@@ -2029,24 +2029,27 @@ tbody td{padding:8px 10px;white-space:nowrap;}
 
 <!-- 粗利予測（導入計画） -->
 <div class="page" id="page-forecast">
-  <div style="font-size:12px;color:var(--muted);margin-bottom:14px">過去の完了ロットの実績（出荷日数の分布・事故率・飼料費・売上）から、導入計画ごとの出荷頭数と粗利を予測します。</div>
-  <div class="card mb18" style="border-top:3px solid var(--accent)">
-    <div class="ch"><span class="ct">導入計画</span><button class="btn bp sm" onclick="rForecast()">▶ 予測する</button></div>
-    <div class="cb">
-      <div class="fg3 mb16">
-        <div class="fg"><label class="fl">農場</label><select class="fs" id="fc-farm" onchange="rForecast()"></select></div>
-        <div class="fg"><label class="fl">導入日</label><input class="fi" type="date" id="fc-date" onchange="rForecast()"></div>
-        <div class="fg"><label class="fl">導入頭数</label><input class="fi" type="number" id="fc-count" value="230" onchange="rForecast()"></div>
+  <div style="font-size:12px;color:var(--muted);margin-bottom:14px">今後の導入予定（導入日・頭数）を行ごとに入れていくと、過去の完了ロットの実績から月ごとの出荷頭数・売上・粗利を自動で積み上げます。予定は農場ごとにこの端末に保存されます。</div>
+  <div class="g2 mb18" style="align-items:start">
+    <div class="card" style="margin-bottom:0;border-top:3px solid var(--accent)">
+      <div class="ch"><span class="ct">導入予定</span><button class="btn bp sm" onclick="fcAddPlan()">＋ 行を追加</button></div>
+      <div class="cb">
+        <div class="fg mb16"><label class="fl">農場</label><select class="fs" id="fc-farm" onchange="fcFarmChanged()"></select></div>
+        <table class="pt"><thead><tr><th>導入日</th><th>頭数</th><th></th></tr></thead><tbody id="fc-plan-tb"></tbody></table>
+        <label style="display:block;margin-top:12px;font-size:12px;color:var(--muted)"><input type="checkbox" id="fc-stock" checked onchange="fcCalc()"> 現在の在庫（在場ロット）の残り出荷分も含める</label>
       </div>
-      <div class="fg3">
-        <div class="fg"><label class="fl">実績の参照期間（導入日が直近）</label>
-          <select class="fs" id="fc-range" onchange="rForecast()"><option value="6">6か月</option><option value="12" selected>12か月</option><option value="18">18か月</option><option value="24">24か月</option><option value="0">全期間</option></select></div>
-        <div class="fg"><label class="fl">子豚単価（円/頭）空欄＝実績</label><input class="fi" type="number" id="fc-ov-piglet" oninput="rForecast()"></div>
-        <div class="fg"><label class="fl">飼料費（円/出荷頭）空欄＝実績</label><input class="fi" type="number" id="fc-ov-feed" oninput="rForecast()"></div>
-      </div>
-      <div class="fg3" style="margin-top:12px">
-        <div class="fg"><label class="fl">売上（円/出荷頭）空欄＝実績</label><input class="fi" type="number" id="fc-ov-rev" oninput="rForecast()"></div>
-        <div class="fg"><label class="fl">事故率（%）空欄＝実績</label><input class="fi" type="number" step="0.1" id="fc-ov-acc" oninput="rForecast()"></div>
+    </div>
+    <div class="card" style="margin-bottom:0">
+      <div class="ch"><span class="ct">前提（空欄＝実績を使用）</span></div>
+      <div class="cb">
+        <div class="fg mb16"><label class="fl">実績の参照期間（導入日が直近）</label>
+          <select class="fs" id="fc-range" onchange="fcCalc()"><option value="6">6か月</option><option value="12" selected>12か月</option><option value="18">18か月</option><option value="24">24か月</option><option value="0">全期間</option></select></div>
+        <div class="fg3">
+          <div class="fg"><label class="fl">子豚単価（円/頭）</label><input class="fi" type="number" id="fc-ov-piglet" onchange="fcCalc()"></div>
+          <div class="fg"><label class="fl">飼料費（円/出荷頭）</label><input class="fi" type="number" id="fc-ov-feed" onchange="fcCalc()"></div>
+          <div class="fg"><label class="fl">売上（円/出荷頭）</label><input class="fi" type="number" id="fc-ov-rev" onchange="fcCalc()"></div>
+        </div>
+        <div class="fg" style="margin-top:12px;max-width:200px"><label class="fl">事故率（%）</label><input class="fi" type="number" step="0.1" id="fc-ov-acc" onchange="fcCalc()"></div>
       </div>
     </div>
   </div>
@@ -16143,30 +16146,62 @@ function rSim() {
 }
 
 // ══════════════════════════════════════════════
-// 粗利予測（導入計画）
-// 完了ロットの実績から「導入後の出荷日数分布」「事故率」「出荷頭あたり飼料費・売上」を求め、
-// 導入日・導入頭数を与えて月別の出荷頭数と粗利を予測する。
+// 粗利予測（導入計画）― 複数の導入予定を積み上げる動的表
+// 完了ロットの実績から「導入後の出荷日数分布・事故率・出荷頭あたり飼料費/売上/子豚費」を求め、
+// 導入予定（日付・頭数）ごとの出荷を月別に合算する。月ごとの売上単価は上書き可能。
 // ══════════════════════════════════════════════
 function _fcYmd(d) {
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
+const FC_KEY = 'pp_fc_plans_v1';
+let FC_STATE = { plans:{}, priceOv:{} }; // plans:{farm:[{d,c}]}, priceOv:{farm:{mon:price}}
+function fcLoad() {
+  try { const v = JSON.parse(localStorage.getItem(FC_KEY)||'null'); if(v&&v.plans) FC_STATE = { plans:v.plans, priceOv:v.priceOv||{} }; } catch(e) {}
+}
+function fcSave() { try { localStorage.setItem(FC_KEY, JSON.stringify(FC_STATE)); } catch(e) {} }
+function fcFarm() { return document.getElementById('fc-farm').value; }
+function fcPlans() { const f = fcFarm(); return FC_STATE.plans[f] = FC_STATE.plans[f] || []; }
+function fcAddPlan() {
+  const p = fcPlans(); const last = p[p.length-1];
+  let d = _fcYmd(new Date());
+  if(last && last.d) { const x = new Date(last.d+'T00:00:00'); x.setMonth(x.getMonth()+1); d = _fcYmd(x); }
+  p.push({ d, c: last ? last.c : 230 });
+  fcSave(); fcRenderPlans(); fcCalc();
+}
+function fcDelPlan(i) { fcPlans().splice(i,1); fcSave(); fcRenderPlans(); fcCalc(); }
+function fcSetPlan(i, key, val) { const p = fcPlans()[i]; if(!p) return; p[key] = key==='c' ? (parseInt(val)||0) : val; fcSave(); fcCalc(); }
+function fcSetPrice(mon, val) {
+  const f = fcFarm(); const o = FC_STATE.priceOv[f] = FC_STATE.priceOv[f] || {};
+  if(val===''||isNaN(parseFloat(val))) delete o[mon]; else o[mon] = parseFloat(val);
+  fcSave(); fcCalc();
+}
+function fcFarmChanged() { fcRenderPlans(); fcCalc(); }
+function fcRenderPlans() {
+  const p = fcPlans();
+  document.getElementById('fc-plan-tb').innerHTML = p.length ? p.map((x,i)=>`<tr>
+    <td><input class="fi" style="padding:6px 8px" type="date" value="${x.d||''}" onchange="fcSetPlan(${i},'d',this.value)"></td>
+    <td><input class="fi" style="padding:6px 8px;width:90px" type="number" value="${x.c||''}" onchange="fcSetPlan(${i},'c',this.value)"></td>
+    <td><button class="btn bg sm" onclick="fcDelPlan(${i})">✕</button></td></tr>`).join('')
+    : '<tr><td colspan="3" style="color:var(--muted);text-align:center">「＋ 行を追加」で導入予定を入力</td></tr>';
+}
 
 function rForecast() {
-  const body = document.getElementById('fc-body');
-  if(!body) return;
-
-  // 農場セレクト・導入日の初期化（初回のみ）
   const fSel = document.getElementById('fc-farm');
   if(!fSel.options.length) {
+    fcLoad();
     fSel.innerHTML = Object.keys(FARMS).map(k=>`<option value="${k}">${FARMS[k].name}</option>`).join('');
     fSel.value = (CF==='farm1'||CF==='farm2') ? CF : 'farm2';
   }
-  const dEl = document.getElementById('fc-date');
-  if(!dEl.value) dEl.value = _fcYmd(new Date());
+  fcRenderPlans();
+  fcCalc();
+}
 
-  const farm = fSel.value;
-  const introDate = dEl.value;
-  const introCount = parseInt(document.getElementById('fc-count').value) || 0;
+function fcCalc() {
+  const body = document.getElementById('fc-body');
+  if(!body) return;
+  const farm = fcFarm();
+  const plans = fcPlans().filter(p=>p.d && p.c>0);
+  const includeStock = document.getElementById('fc-stock').checked;
   const rangeM = parseInt(document.getElementById('fc-range').value) || 0;
   const num = (id) => { const v = document.getElementById(id).value; return v===''||isNaN(parseFloat(v)) ? null : parseFloat(v); };
 
@@ -16180,20 +16215,17 @@ function rForecast() {
     if(cur>0 && (l.count-cur)/l.count < 0.95) return false;
     return DATA.ships.some(s=>s.lot_id===l.id && s.shipped_at && s.count>0);
   });
-  if(!refLots.length || !introCount || !introDate) {
-    body.innerHTML = `<div class="card"><div class="cb" style="color:var(--muted)">${!refLots.length?'参照できる完了ロットがありません（参照期間を広げてください）。':'導入日と導入頭数を入力してください。'}</div></div>`;
-    return;
-  }
+  if(!refLots.length) { body.innerHTML = '<div class="card"><div class="cb" style="color:var(--muted)">参照できる完了ロットがありません（参照期間を広げてください）。</div></div>'; return; }
 
   // ── 出荷タイミング分布（導入後日数 × 導入頭数に対する出荷割合）──
   const totalIntro = refLots.reduce((a,l)=>a+l.count,0);
-  const timing = []; // {offset, share}
-  let shippedHead = 0, daySum = 0, minShip = '9999', maxShip = '';
+  const timing = [];
+  let shippedHead=0, daySum=0, minShip='9999', maxShip='';
   refLots.forEach(l => {
     DATA.ships.filter(s=>s.lot_id===l.id && s.shipped_at && s.count>0).forEach(s => {
       const off = _hdRawDays(l.start_date, s.shipped_at);
-      if(off <= 0 || off > 400) return;
-      timing.push({ offset: off, share: s.count/totalIntro });
+      if(off<=0 || off>400) return;
+      timing.push({ offset:off, share:s.count/totalIntro });
       shippedHead += s.count; daySum += off*s.count;
       if(s.shipped_at<minShip) minShip=s.shipped_at;
       if(s.shipped_at>maxShip) maxShip=s.shipped_at;
@@ -16201,81 +16233,93 @@ function rForecast() {
   });
   if(!shippedHead) { body.innerHTML = '<div class="card"><div class="cb" style="color:var(--muted)">出荷実績から日数を計算できませんでした。</div></div>'; return; }
   const avgShipDays = daySum/shippedHead;
-  const actAccRate = Math.max(0, 1 - shippedHead/totalIntro); // 導入−出荷 = 事故等
+  const actAcc = Math.max(0, 1 - shippedHead/totalIntro);
   const accOv = num('fc-ov-acc');
-  const accRate = accOv!==null ? accOv/100 : actAccRate;
-  const scale = (1-accRate)/(1-actAccRate || 1); // 事故率を上書きした場合の出荷割合の補正
+  const acc = accOv!==null ? accOv/100 : actAcc;
+  const scale = (1-acc)/((1-actAcc) || 1);
 
-  // ── 出荷頭あたり 飼料費・子豚費（既存の製造原価計算を頭数加重平均）──
-  let fW=0, fH=0, pW=0, pH=0, fcrW=0;
+  // ── 出荷頭あたり 飼料費・子豚費・売上 ──
+  let fW=0,fH=0,fcrW=0,pW=0,pH=0;
   refLots.forEach(l => {
     const c = calcLotProdCost(l);
     const head = DATA.ships.filter(s=>s.lot_id===l.id && s.count>0).reduce((a,s)=>a+s.count,0);
-    if(c && c.feedCost!=null && head>0) { fW += c.feedCost*head; fH += head; if(c.fcr) fcrW += c.fcr*head; }
-    if(l.price>0) { pW += l.price*l.count; pH += l.count; }
+    if(c && c.feedCost!=null && head>0) { fW+=c.feedCost*head; fH+=head; if(c.fcr) fcrW+=c.fcr*head; }
+    if(l.price>0) { pW+=l.price*l.count; pH+=l.count; }
   });
-  const actFeed = fH>0 ? fW/fH : 0;
-  const actFcr = fH>0 ? fcrW/fH : 0;
-  const actPiglet = pH>0 ? pW/pH : 0;
-
-  // ── 出荷頭あたり売上（参照期間内の仕切書明細の平均）──
-  const det = DATA.slaughterDetail.filter(r => r.farm===farm && r.amount>0 && r.shipped_at>=minShip && r.shipped_at<=maxShip);
+  const actFeed = fH>0 ? fW/fH : 0, actFcr = fH>0 ? fcrW/fH : 0, actPiglet = pH>0 ? pW/pH : 0;
+  const det = DATA.slaughterDetail.filter(r=>r.farm===farm && r.amount>0 && r.shipped_at>=minShip && r.shipped_at<=maxShip);
   const actRev = det.length ? det.reduce((a,r)=>a+r.amount,0)/det.length : 0;
-  const actCw = det.length ? det.reduce((a,r)=>a+(r.carcass_weight||0),0)/det.length : 0;
-
   const piglet = num('fc-ov-piglet') ?? actPiglet;
   const feed = num('fc-ov-feed') ?? actFeed;
-  const rev = num('fc-ov-rev') ?? actRev;
+  const defRev = num('fc-ov-rev') ?? actRev;
+  const pigletPerShipped = piglet / ((1-acc) || 1); // 事故分の子豚費も出荷頭に按分
+  const priceOv = FC_STATE.priceOv[farm] || {};
 
-  // ── 月別出荷頭数の予測 ──
-  const base = new Date(introDate+'T00:00:00');
-  const byMon = {};
-  timing.forEach(t => {
-    const d = new Date(base); d.setDate(d.getDate()+t.offset);
-    const mon = _fcYmd(d).slice(0,7);
-    byMon[mon] = (byMon[mon]||0) + introCount * t.share * scale;
+  // ── 月別に積み上げ ──
+  const byMon = {}; // mon -> {plan, stock}
+  const add = (mon, key, h) => { (byMon[mon] = byMon[mon] || {plan:0, stock:0})[key] += h; };
+  plans.forEach(p => {
+    const base = new Date(p.d+'T00:00:00');
+    timing.forEach(t => { const d = new Date(base); d.setDate(d.getDate()+t.offset); add(_fcYmd(d).slice(0,7), 'plan', p.c*t.share*scale); });
   });
+  let stockHead = 0;
+  if(includeStock) {
+    const today = new Date(); today.setHours(0,0,0,0);
+    DATA.lots.filter(l=>l.farm===farm && l.start_date).forEach(l => {
+      const cur = calcCurrentHead(l); if(!(cur>0)) return;
+      stockHead += cur;
+      const age = Math.round((today - new Date(l.start_date+'T00:00:00'))/86400000);
+      const rem = timing.filter(t=>t.offset>age); const S = rem.reduce((a,t)=>a+t.share,0);
+      if(S>0) rem.forEach(t => { const d = new Date(today); d.setDate(d.getDate()+(t.offset-age)); add(_fcYmd(d).slice(0,7), 'stock', cur*t.share/S); });
+      else { const d = new Date(today); d.setDate(d.getDate()+14); add(_fcYmd(d).slice(0,7), 'stock', cur); }
+    });
+  }
   const months = Object.keys(byMon).sort();
-  let totHead=0, totRev=0, totFeed=0;
+  if(!months.length) { body.innerHTML = '<div class="card"><div class="cb" style="color:var(--muted)">導入予定を追加すると、ここに月別の出荷頭数・売上・粗利が表示されます。</div></div>'; return; }
+
+  let tH=0,tRev=0,tFeed=0,tPig=0;
   const rows = months.map(mon => {
-    const h = byMon[mon];
-    totHead += h; totRev += h*rev; totFeed += h*feed;
+    const h = byMon[mon].plan + byMon[mon].stock;
+    const price = priceOv[mon]!==undefined ? priceOv[mon] : defRev;
+    const rev = h*price, fd = h*feed, pg = h*pigletPerShipped, gp = rev-fd-pg;
+    tH+=h; tRev+=rev; tFeed+=fd; tPig+=pg;
     const [y,m] = mon.split('-');
-    return `<tr><td>${y}年${parseInt(m)}月</td><td class="mn">${h.toFixed(1)}頭</td><td class="mn">${fM(h*rev)}</td><td class="mn">${fM(h*feed)}</td><td class="mn">${fM(h*(rev-feed))}</td></tr>`;
+    return `<tr><td>${y}年${parseInt(m)}月</td>
+      <td class="mn">${h.toFixed(1)}頭${byMon[mon].stock>0.05?`<span style="color:var(--muted);font-size:10px">（在庫${byMon[mon].stock.toFixed(0)}）</span>`:''}</td>
+      <td><input class="fi" style="padding:4px 6px;width:100px;${priceOv[mon]!==undefined?'border-color:var(--accent)':''}" type="number" value="${Math.round(price)}" onchange="fcSetPrice('${mon}',this.value)"></td>
+      <td class="mn">${fM(rev)}</td><td class="mn">${fM(fd)}</td><td class="mn">${fM(pg)}</td>
+      <td class="mn" style="font-weight:600;color:${gp>=0?'var(--accent)':'var(--danger)'}">${fM(gp)}</td>
+      <td class="mn">${fM(h>0?gp/h:0)}</td></tr>`;
   }).join('');
-  const pigletTotal = piglet*introCount;
-  const profit = totRev - totFeed - pigletTotal;
-  const peakMon = months.reduce((a,b)=>byMon[b]>byMon[a]?b:a, months[0]);
-  const pc = profit>=0 ? 'var(--accent)' : 'var(--danger)';
+  const tGp = tRev-tFeed-tPig;
+  const pc = tGp>=0 ? 'var(--accent)' : 'var(--danger)';
 
   body.innerHTML = `
     <div class="kgrid mb18" style="grid-template-columns:repeat(4,1fr)">
-      <div class="kcard g"><div class="kl">出荷予測頭数</div><div class="kv">${Math.round(totHead)}<span class="ku">頭</span></div><div class="kd nt">導入${introCount}頭 × (1−事故率${(accRate*100).toFixed(1)}%)</div></div>
-      <div class="kcard c"><div class="kl">出荷ピーク月</div><div class="kv" style="font-size:20px">${peakMon.replace('-','年')}月</div><div class="kd nt">平均出荷 導入後${Math.round(avgShipDays)}日</div></div>
-      <div class="kcard ${profit>=0?'g':'r'}"><div class="kl">粗利予測（飼料費・子豚費控除）</div><div class="kv" style="color:${pc}">${fM(profit)}</div></div>
-      <div class="kcard o"><div class="kl">粗利/導入頭</div><div class="kv" style="color:${pc}">${fM(profit/introCount)}</div><div class="kd nt">粗利/出荷頭 ${fM(totHead>0?profit/totHead:0)}</div></div>
+      <div class="kcard g"><div class="kl">出荷予測頭数（合計）</div><div class="kv">${Math.round(tH)}<span class="ku">頭</span></div><div class="kd nt">導入予定${plans.reduce((a,p)=>a+p.c,0)}頭${includeStock?` ＋ 在庫${stockHead}頭`:''}</div></div>
+      <div class="kcard c"><div class="kl">売上予測（合計）</div><div class="kv">${fM(tRev)}</div></div>
+      <div class="kcard ${tGp>=0?'g':'r'}"><div class="kl">粗利予測（合計）</div><div class="kv" style="color:${pc}">${fM(tGp)}</div></div>
+      <div class="kcard o"><div class="kl">粗利/出荷頭</div><div class="kv" style="color:${pc}">${fM(tH>0?tGp/tH:0)}</div></div>
     </div>
     <div class="card mb18">
-      <div class="ch"><span class="ct">月別 出荷予測（導入日 ${introDate} / ${introCount}頭 / ${FARMS[farm].name}）</span></div>
-      <div class="cb">
-        <table class="pt"><thead><tr><th>出荷月</th><th>出荷頭数</th><th>売上</th><th>飼料費</th><th>売上−飼料費</th></tr></thead><tbody>
+      <div class="ch"><span class="ct">月別 出荷・売上・粗利の予測（${FARMS[farm].name}）</span></div>
+      <div class="cb"><div style="overflow-x:auto">
+        <table class="pt"><thead><tr><th>出荷月</th><th>出荷頭数</th><th>売上単価(円/頭)</th><th>売上</th><th>飼料費</th><th>子豚費</th><th>粗利</th><th>粗利単価</th></tr></thead><tbody>
           ${rows}
-          <tr class="rct" style="font-weight:700"><td>出荷合計</td><td class="mn">${totHead.toFixed(1)}頭</td><td class="mn">${fM(totRev)}</td><td class="mn">${fM(totFeed)}</td><td class="mn">${fM(totRev-totFeed)}</td></tr>
-          <tr><td>子豚導入費（${introCount}頭 × ${fM(piglet)}）</td><td></td><td></td><td class="mn">${fM(pigletTotal)}</td><td class="mn">−${fM(pigletTotal)}</td></tr>
-          <tr class="rct" style="font-weight:700"><td>粗利</td><td></td><td></td><td></td><td class="mn" style="color:${pc}">${fM(profit)}</td></tr>
-        </tbody></table>
+          <tr class="rct" style="font-weight:700"><td>合計</td><td class="mn">${tH.toFixed(1)}頭</td><td></td><td class="mn">${fM(tRev)}</td><td class="mn">${fM(tFeed)}</td><td class="mn">${fM(tPig)}</td><td class="mn" style="color:${pc}">${fM(tGp)}</td><td class="mn">${fM(tH>0?tGp/tH:0)}</td></tr>
+        </tbody></table></div>
+        <div style="font-size:11px;color:var(--muted);margin-top:8px">※ 売上単価は月ごとに書き換えられます（緑枠＝手入力、空にすると実績に戻る）。子豚費は出荷頭数に按分（事故分を含む）。粗利は子豚費・飼料費のみ控除し、人件費・薬品費等は含みません。在庫分は導入済みのため子豚費も同じ単価で按分した標準粗利です。</div>
       </div>
     </div>
     <div class="card">
       <div class="ch"><span class="ct">予測に使った実績値</span><span class="bdg gr">参照 ${refLots.length}ロット / 導入${totalIntro.toLocaleString()}頭</span></div>
       <div class="cb">
         <div class="sr"><span class="sl">平均出荷日数（導入後）</span><span class="sv nn">${avgShipDays.toFixed(1)}日</span></div>
-        <div class="sr"><span class="sl">事故率（導入−出荷）</span><span class="sv nn">${(actAccRate*100).toFixed(1)}%${accOv!==null?`（${accOv}%に上書き中）`:''}</span></div>
+        <div class="sr"><span class="sl">事故率（導入−出荷）</span><span class="sv nn">${(actAcc*100).toFixed(1)}%${accOv!==null?`（${accOv}%に上書き中）`:''}</span></div>
         <div class="sr"><span class="sl">平均FCR</span><span class="sv nn">${actFcr?actFcr.toFixed(2):'-'}</span></div>
-        <div class="sr"><span class="sl">飼料費/出荷頭（FCR×増体×単価）</span><span class="sv nn">${fM(actFeed)}</span></div>
-        <div class="sr"><span class="sl">売上/出荷頭（仕切書${det.length}頭の平均${actCw?'・枝肉'+actCw.toFixed(1)+'kg':''}）</span><span class="sv nn">${fM(actRev)}</span></div>
-        <div class="sr"><span class="sl">子豚単価（導入頭数加重）</span><span class="sv nn">${fM(actPiglet)}</span></div>
-        <div style="font-size:11px;color:var(--muted);margin-top:10px">※ 参照ロットの出荷実績（導入後日数×導入頭数に対する出荷割合）を導入日に当てはめた予測です。粗利は子豚費と飼料費のみ控除（人件費・薬品費・光熱費等は含みません）。単価・事故率は上の入力欄で上書きして感度を見られます。</div>
+        <div class="sr"><span class="sl">飼料費/出荷頭</span><span class="sv nn">${fM(feed)}</span></div>
+        <div class="sr"><span class="sl">売上/出荷頭（仕切書${det.length}頭の平均）</span><span class="sv nn">${fM(actRev)}</span></div>
+        <div class="sr"><span class="sl">子豚単価（導入頭数加重）</span><span class="sv nn">${fM(piglet)}</span></div>
       </div>
     </div>`;
 }

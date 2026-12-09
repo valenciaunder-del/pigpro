@@ -16246,7 +16246,25 @@ function fcCalc() {
     if(c && c.feedCost!=null && head>0) { fW+=c.feedCost*head; fH+=head; if(c.fcr) fcrW+=c.fcr*head; }
     if(l.price>0) { pW+=l.price*l.count; pH+=l.count; }
   });
-  const actFeed = fH>0 ? fW/fH : 0, actFcr = fH>0 ? fcrW/fH : 0, actPiglet = pH>0 ? pW/pH : 0;
+  const actFeedLot = fH>0 ? fW/fH : 0, actFcr = fH>0 ? fcrW/fH : 0, actPiglet = pH>0 ? pW/pH : 0;
+  // タンク実績ベースの飼料費/出荷頭：期間の飼料使用量(t)×実際の単価 ÷ 同期間の出荷頭数。
+  // ロット別FCR（豚舎按分）が農場によって極端に低く出ることがあるため、こちらを標準とし、取れない時のみロット別を使う
+  let tankFeed = 0, tankInfo = null;
+  {
+    const curMon = _fcYmd(new Date()).slice(0,7);
+    let mons = [...new Set(DATA.feedTank.filter(r=>r.farm===farm && r.date).map(r=>r.date.slice(0,7)))].sort()
+      .filter(m => m<curMon && (!minStart || m>=minStart.slice(0,7)));
+    if(mons.length) {
+      const fromM = mons[0], toM = mons[mons.length-1];
+      let tons = 0;
+      mons.forEach(m => { const u = calcMonthlyUsage(DATA.feedTank, farm, m); tons += (u.piglet||0)+(u.finisher||0); });
+      const cost = tons*1000*calcBlendedFeedPricePerKg(farm, fromM, toM);
+      const lotFarm = {}; DATA.lots.forEach(l=>lotFarm[l.id]=l.farm);
+      const heads = DATA.ships.filter(x=>lotFarm[x.lot_id]===farm && x.shipped_at && x.count>0 && x.shipped_at.slice(0,7)>=fromM && x.shipped_at.slice(0,7)<=toM).reduce((a,x)=>a+x.count,0);
+      if(heads>0 && cost>0) { tankFeed = cost/heads; tankInfo = { fromM, toM, tons, cost, heads }; }
+    }
+  }
+  const actFeed = tankFeed>0 ? tankFeed : actFeedLot;
   const det = DATA.slaughterDetail.filter(r=>r.farm===farm && r.amount>0 && r.shipped_at>=minShip && r.shipped_at<=maxShip);
   const actRev = det.length ? det.reduce((a,r)=>a+r.amount,0)/det.length : 0;
   const piglet = num('fc-ov-piglet') ?? actPiglet;
@@ -16317,7 +16335,8 @@ function fcCalc() {
         <div class="sr"><span class="sl">平均出荷日数（導入後）</span><span class="sv nn">${avgShipDays.toFixed(1)}日</span></div>
         <div class="sr"><span class="sl">事故率（導入−出荷）</span><span class="sv nn">${(actAcc*100).toFixed(1)}%${accOv!==null?`（${accOv}%に上書き中）`:''}</span></div>
         <div class="sr"><span class="sl">平均FCR</span><span class="sv nn">${actFcr?actFcr.toFixed(2):'-'}</span></div>
-        <div class="sr"><span class="sl">飼料費/出荷頭</span><span class="sv nn">${fM(feed)}</span></div>
+        <div class="sr"><span class="sl">飼料費/出荷頭${tankInfo?`（タンク実績 ${tankInfo.fromM}〜${tankInfo.toM}：${tankInfo.tons.toFixed(0)}t・${fM(tankInfo.cost)} ÷ 出荷${tankInfo.heads}頭）`:'（ロット別FCR計算）'}</span><span class="sv nn">${fM(feed)}</span></div>
+        <div class="sr"><span class="sl">（参考）ロット別FCR方式の飼料費/出荷頭</span><span class="sv nn">${fM(actFeedLot)}</span></div>
         <div class="sr"><span class="sl">売上/出荷頭（仕切書${det.length}頭の平均）</span><span class="sv nn">${fM(actRev)}</span></div>
         <div class="sr"><span class="sl">子豚単価（導入頭数加重）</span><span class="sv nn">${fM(piglet)}</span></div>
       </div>

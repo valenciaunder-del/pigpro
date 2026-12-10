@@ -253,6 +253,7 @@ tbody td{padding:8px 10px;white-space:nowrap;}
   <div class="nv" onclick="gp('sl-history',this)"><span class="ic">📋</span><span>仕切書履歴</span></div>
   <div class="nv" onclick="gp('carcass-analysis',this)"><span class="ic">📊</span><span>枝肉分析</span></div>
   <div class="nv" onclick="gp('price-analysis',this)"><span class="ic">💱</span><span>枝肉単価分析</span></div>
+  <div class="nv" onclick="gp('terms',this)"><span class="ic">📑</span><span>販売条件設定</span></div>
   <div class="nv" onclick="gp('sim',this)"><span class="ic">🧮</span><span>販売条件シミュレーター</span></div>
   <div class="nv" onclick="gp('forecast',this)"><span class="ic">🔮</span><span>粗利予測（導入計画）</span></div>
   <div class="sb-sec">収支管理</div>
@@ -1938,6 +1939,18 @@ tbody td{padding:8px 10px;white-space:nowrap;}
       <tbody id="pa-barn-tb"></tbody>
     </table></div>
   </div>
+</div>
+
+<!-- 販売条件設定 -->
+<div class="page" id="page-terms">
+  <div style="font-size:12px;color:var(--muted);margin-bottom:14px">農場ごとに、建値・格付け別の加減算・重量帯条件・等外単価・手数料を「適用開始月」単位で登録します。登録した条件は次の適用開始月の前月まで有効で、「粗利予測（導入計画）」の出荷月ごとの売上単価に、過去の枝肉重量・格付けを当てはめて自動反映されます。</div>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px">
+    <label class="fl" style="margin:0">農場</label>
+    <select class="fs" id="tm-farm" onchange="rTerms()" style="min-width:160px"></select>
+    <button class="btn bp sm" onclick="tmAdd()">＋ 条件（適用開始月）を追加</button>
+    <button class="btn bp sm" style="margin-left:auto" onclick="tmSave()">💾 保存（クラウド同期）</button>
+  </div>
+  <div id="tm-body"></div>
 </div>
 
 <!-- 販売条件シミュレーター -->
@@ -5188,6 +5201,7 @@ async function loadAll() {
     ]);
     DATA = { lots, weights, feeds, deaths, ships, costs, sales, ival, balance, feedMaster, feedPurchase, invDaily, slaughter, slaughterDetail, feedTank, confirmations, feedBrands };
     // 農場設定をSupabaseから復元（localStorageより優先）
+    if(farmSettings && farmSettings.sales_terms) { SALES_TERMS = Object.assign({farm1:[],farm2:[]}, farmSettings.sales_terms); } else { tmLoadLocal(); }
     if(farmSettings && Object.keys(farmSettings).length > 0) {
       ['farm1','farm2'].forEach(f => {
         if(farmSettings[f]) {
@@ -5273,7 +5287,7 @@ function updateSBInfo() {
 // ══════════════════════════════════════════════
 // NAVIGATION
 // ══════════════════════════════════════════════
-const PTL = { dashboard:'ダッシュボード',lot:'ロット管理',performance:'成績分析',shipping:'出荷管理',slaughter:'仕切書取込（FAX）','sl-history':'仕切書履歴','carcass-analysis':'枝肉分析','price-analysis':'枝肉単価分析',sim:'販売条件シミュレーター',forecast:'粗利予測（導入計画）','production-cost':'生産コスト',pnl:'収支比較',cost:'コスト管理',sales:'売上・利益','monthly-sales':'月次売上明細',accident:'事故損失・在庫評価',daily:'日次表','feed-master':'飼料単価設定','feed-purchase':'飼料購入記録','feed-tank':'飼料タンク管理',headdays:'頭日数・飼料使用推定',inventory:'在庫・飼料管理',report:'月次レポート',abl:'融資資料（ABL）','mf-import':'MF取込（マネーフォワード）',confirm:'月次確定' };
+const PTL = { dashboard:'ダッシュボード',lot:'ロット管理',performance:'成績分析',shipping:'出荷管理',slaughter:'仕切書取込（FAX）','sl-history':'仕切書履歴','carcass-analysis':'枝肉分析','price-analysis':'枝肉単価分析',terms:'販売条件設定',sim:'販売条件シミュレーター',forecast:'粗利予測（導入計画）','production-cost':'生産コスト',pnl:'収支比較',cost:'コスト管理',sales:'売上・利益','monthly-sales':'月次売上明細',accident:'事故損失・在庫評価',daily:'日次表','feed-master':'飼料単価設定','feed-purchase':'飼料購入記録','feed-tank':'飼料タンク管理',headdays:'頭日数・飼料使用推定',inventory:'在庫・飼料管理',report:'月次レポート',abl:'融資資料（ABL）','mf-import':'MF取込（マネーフォワード）',confirm:'月次確定' };
 
 function gp(id, el) {
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
@@ -5490,6 +5504,7 @@ function renderPage(id) {
   if(id==='carcass-analysis') rCarcass();
   if(id==='price-analysis')  rPriceAnalysis();
   if(id==='sim')         rSim();
+  if(id==='terms')       rTerms();
   if(id==='forecast')    rForecast();
   if(id==='pnl')        rPnL();
   if(id==='cost')       rCost();
@@ -16146,6 +16161,153 @@ function rSim() {
 }
 
 // ══════════════════════════════════════════════
+// 販売条件（適用開始月ごと）― 設定ページ＋売上予測エンジン
+// SALES_TERMS = { farmId: [ {from:'YYYY-MM', label, kenne, fee, rules:{上,中,並:{adj,noRange,low,high,pen}}, ko:{kg,m,f}, oo:{kg,m,f}} ] }
+// 保存先：farm_settings.settings.sales_terms（クラウド）＋localStorage
+// ══════════════════════════════════════════════
+let SALES_TERMS = { farm1:[], farm2:[] };
+function tmDefault(from) {
+  return { from, label:'', kenne:600, fee:200,
+    rules:{ '上':{adj:12,noRange:true,low:0,high:999,pen:0}, '中':{adj:12,noRange:false,low:71,high:85,pen:-30}, '並':{adj:-55,noRange:false,low:70,high:85,pen:-30} },
+    ko:{kg:62,m:260,f:260}, oo:{kg:90,m:260,f:280}, note:'' };
+}
+function tmLoadLocal() {
+  try { const v = JSON.parse(localStorage.getItem('pigpro_sales_terms')||'null'); if(v) SALES_TERMS = Object.assign({farm1:[],farm2:[]}, v); } catch(e) {}
+}
+function termForMonth(farm, mon) {
+  const list = (SALES_TERMS[farm]||[]).filter(t=>t.from && t.from<=mon).sort((a,b)=>a.from<b.from?-1:1);
+  return list.length ? list[list.length-1] : null;
+}
+function termEnd(farm, t) { // 次の適用開始月の前月（無ければ null）
+  const nxt = (SALES_TERMS[farm]||[]).filter(x=>x.from>t.from).sort((a,b)=>a.from<b.from?-1:1)[0];
+  if(!nxt) return null;
+  const [y,m] = nxt.from.split('-').map(Number); const d = new Date(y, m-2, 1);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+}
+// 1頭分（r: 仕切書明細）に条件 t を当てはめた単価（円/kg）。格付け・重量・性別は実績のまま
+function termPrice(t, r) {
+  const w = r.carcass_weight;
+  if(r.grade==='等外') {
+    if(w <= t.ko.kg) return r.sex==='雌' ? t.ko.f : t.ko.m;
+    if(w >= t.oo.kg) return r.sex==='雌' ? t.oo.f : t.oo.m;
+    return r.unit_price; // 小貫・大貫外の等外は相対 → 実績単価
+  }
+  const rule = t.rules[r.grade];
+  if(!rule) return r.unit_price;
+  let price = t.kenne + rule.adj;
+  if(!rule.noRange && (w < rule.low || w >= rule.high)) price += rule.pen;
+  return price;
+}
+// rows に条件 t を当てはめた結果
+function termRevenue(t, rows) {
+  const rr = rows.filter(r=>r.carcass_weight>0 && r.unit_price>0);
+  if(!rr.length) return null;
+  let rev=0, kg=0, act=0; const g={上:0,中:0,並:0,等外:0};
+  rr.forEach(r => { rev += termPrice(t,r)*r.carcass_weight; kg += r.carcass_weight; act += (r.amount>0 ? r.amount : r.unit_price*r.carcass_weight); if(g[r.grade]!==undefined) g[r.grade]++; });
+  const n = rr.length;
+  return { n, perHead: rev/n - (t.fee||0), perKg: rev/kg, avgCw: kg/n, actPerHead: act/n, share: g };
+}
+function tmRefRows(farm, months) {
+  const d = new Date(); d.setMonth(d.getMonth()-months); const min = d.toISOString().slice(0,10);
+  return DATA.slaughterDetail.filter(r=>r.farm===farm && r.shipped_at>=min && r.carcass_weight>0 && r.unit_price>0);
+}
+
+function tmFarm() { return document.getElementById('tm-farm').value; }
+function rTerms() {
+  const sel = document.getElementById('tm-farm');
+  if(!sel.options.length) {
+    tmLoadLocal();
+    sel.innerHTML = Object.keys(FARMS).map(k=>`<option value="${k}">${FARMS[k].name}</option>`).join('');
+    sel.value = (CF==='farm1'||CF==='farm2') ? CF : 'farm2';
+  }
+  const farm = tmFarm();
+  const list = (SALES_TERMS[farm] = SALES_TERMS[farm] || []);
+  list.sort((a,b)=>a.from<b.from?-1:1);
+  const body = document.getElementById('tm-body');
+  if(!list.length) { body.innerHTML = '<div class="card"><div class="cb" style="color:var(--muted)">販売条件がまだ登録されていません。「＋ 条件（適用開始月）を追加」から、現行条件や来期からの新条件を登録してください。</div></div>'; return; }
+  const refRows = tmRefRows(farm, 12);
+  const nowY = new Date().getFullYear();
+  const inp = (i, path, val, w) => `<input class="fi" style="padding:6px 8px;${w?`width:${w}px`:''}" type="number" step="any" value="${val}" onchange="tmSet(${i},'${path}',this.value)">`;
+  body.innerHTML = list.map((t,i) => {
+    const [fy,fm] = t.from.split('-').map(Number);
+    const end = termEnd(farm, t);
+    const prev = refRows.length ? termRevenue(t, refRows) : null;
+    const yrs = []; for(let y=nowY-1; y<=nowY+4; y++) yrs.push(y);
+    const rule = (g,color) => { const r = t.rules[g]; return `<tr>
+      <td style="color:${color};font-weight:700">${g}</td>
+      <td>${inp(i,`rules.${g}.adj`,r.adj)}</td>
+      <td colspan="2">${g==='上'?`<label style="font-size:11px;color:var(--muted)"><input type="checkbox" ${r.noRange?'checked':''} onchange="tmSet(${i},'rules.${g}.noRange',this.checked)"> 重量範囲規定なし</label>`:''}</td>
+      <td>${inp(i,`rules.${g}.low`,r.low)}</td><td>${inp(i,`rules.${g}.high`,r.high)}</td><td>${inp(i,`rules.${g}.pen`,r.pen)}</td></tr>`; };
+    return `<div class="card mb18" style="border-top:3px solid var(--accent)">
+      <div class="ch"><span class="ct">${fy}年${fm}月〜${end?end.split('-')[0]+'年'+parseInt(end.split('-')[1])+'月':''}${end?'':'（以降）'} ${t.label?'／ '+t.label:''}</span>
+        <span><button class="btn bg sm" onclick="tmDup(${i})">複製</button> <button class="btn bg sm" onclick="tmDel(${i})">✕ 削除</button></span></div>
+      <div class="cb">
+        <div class="fg3 mb16">
+          <div class="fg"><label class="fl">適用開始月</label><div style="display:flex;gap:6px">
+            <select class="fs" id="tm-fy-${i}" onchange="tmSetFrom(${i})">${yrs.map(y=>`<option ${y===fy?'selected':''}>${y}</option>`).join('')}</select>
+            <select class="fs" id="tm-fm-${i}" onchange="tmSetFrom(${i})">${Array.from({length:12},(_,k)=>k+1).map(m=>`<option ${m===fm?'selected':''}>${m}</option>`).join('')}</select></div></div>
+          <div class="fg"><label class="fl">名称・メモ（例：悠健豚スライド年契）</label><input class="fi" type="text" value="${(t.label||'').replace(/"/g,'&quot;')}" onchange="tmSet(${i},'label',this.value)"></div>
+          <div class="fg"><label class="fl">建値（円/kg・税別）</label>${inp(i,'kenne',t.kenne)}</div>
+        </div>
+        <div class="fg3 mb16"><div class="fg"><label class="fl">手数料（円/頭）</label>${inp(i,'fee',t.fee)}</div></div>
+        <table class="pt" style="margin-bottom:14px"><thead><tr><th>格付け</th><th>建値調整(円/kg)</th><th colspan="2"></th><th>適正範囲 下限kg</th><th>上限kg</th><th>範囲外 追加調整(円/kg)</th></tr></thead><tbody>
+          ${rule('上','var(--accent)')}${rule('中','var(--accent2)')}${rule('並','var(--warn)')}
+        </tbody></table>
+        <table class="pt"><thead><tr><th>等外</th><th>しきい値(kg)</th><th>単価 ♂(円/kg)</th><th>単価 ♀(円/kg)</th></tr></thead><tbody>
+          <tr><td>小貫（以下）</td><td>${inp(i,'ko.kg',t.ko.kg)}</td><td>${inp(i,'ko.m',t.ko.m)}</td><td>${inp(i,'ko.f',t.ko.f)}</td></tr>
+          <tr><td>大貫（以上）</td><td>${inp(i,'oo.kg',t.oo.kg)}</td><td>${inp(i,'oo.m',t.oo.m)}</td><td>${inp(i,'oo.f',t.oo.f)}</td></tr></tbody></table>
+        <div style="margin-top:12px;padding:10px 12px;border-radius:8px;background:rgba(255,255,255,.04);font-size:12px">
+          ${prev ? `📊 <b>直近12か月の実績（${prev.n}頭・平均枝肉${prev.avgCw.toFixed(1)}kg・上${Math.round(prev.share['上']/prev.n*100)}%/中${Math.round(prev.share['中']/prev.n*100)}%/並${Math.round(prev.share['並']/prev.n*100)}%/等外${Math.round(prev.share['等外']/prev.n*100)}%）にこの条件を当てはめると</b>：平均単価 ¥${Math.round(prev.perKg).toLocaleString()}/kg ／ 売上 ¥${Math.round(prev.perHead).toLocaleString()}/頭（手数料控除後）
+            <span style="color:${prev.perHead-prev.actPerHead>=0?'var(--accent)':'var(--danger)'};font-weight:600">（実績比 ${prev.perHead-prev.actPerHead>=0?'+':''}¥${Math.round(prev.perHead-prev.actPerHead).toLocaleString()}/頭）</span>` : '<span style="color:var(--muted)">この農場の直近12か月の仕切書データがないため試算できません</span>'}
+        </div>
+      </div>
+    </div>`;
+  }).join('') + '<div style="font-size:11px;color:var(--muted)">※ 条件は「適用開始月〜次の適用開始月の前月」まで有効です。編集後は右上の「保存」を押してください（クラウドに保存され、他の端末にも反映されます）。</div>';
+}
+function tmSet(i, path, val) {
+  const t = (SALES_TERMS[tmFarm()]||[])[i]; if(!t) return;
+  const keys = path.split('.'); let o = t;
+  for(let k=0;k<keys.length-1;k++) o = o[keys[k]];
+  const last = keys[keys.length-1];
+  if(last==='label' || last==='note') o[last] = val;
+  else if(last==='noRange') o[last] = !!val;
+  else { const n = parseFloat(val); o[last] = isNaN(n) ? 0 : n; }
+  rTerms();
+}
+function tmSetFrom(i) {
+  const t = (SALES_TERMS[tmFarm()]||[])[i]; if(!t) return;
+  t.from = document.getElementById('tm-fy-'+i).value+'-'+String(document.getElementById('tm-fm-'+i).value).padStart(2,'0');
+  rTerms();
+}
+function tmAdd() {
+  const farm = tmFarm(); const list = (SALES_TERMS[farm] = SALES_TERMS[farm]||[]);
+  const last = list.slice().sort((a,b)=>a.from<b.from?-1:1).pop();
+  let from; { const d = new Date(); if(last){ const [y,m]=last.from.split('-').map(Number); d.setFullYear(y); d.setDate(1); d.setMonth(m); } else { d.setDate(1); d.setMonth(d.getMonth()+1); } from = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+  const t = last ? JSON.parse(JSON.stringify(last)) : tmDefault(from);
+  t.from = from; list.push(t); rTerms();
+}
+function tmDup(i) {
+  const farm = tmFarm(); const list = SALES_TERMS[farm]; const t = JSON.parse(JSON.stringify(list[i]));
+  const [y,m] = t.from.split('-').map(Number); const d = new Date(y, m, 1);
+  t.from = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); list.push(t); rTerms();
+}
+function tmDel(i) {
+  if(!confirm('この販売条件を削除しますか？')) return;
+  SALES_TERMS[tmFarm()].splice(i,1); rTerms();
+}
+async function tmSave() {
+  try { localStorage.setItem('pigpro_sales_terms', JSON.stringify(SALES_TERMS)); } catch(e) {}
+  try {
+    const cur = await api.getFarmSettings();
+    // 取得に失敗した場合に既存の農場設定を空で上書きしないための安全確認
+    if(!cur || !cur.farm1) { notif('設定の取得に失敗したため保存を中止しました（ローカルには保存済み）','r'); return; }
+    cur.sales_terms = SALES_TERMS;
+    await api.saveFarmSettings(cur);
+    notif('販売条件を保存しました（クラウド同期済み）');
+  } catch(e) { notif('クラウド保存に失敗しました（ローカルには保存済み）','r'); }
+}
+
+// ══════════════════════════════════════════════
 // 粗利予測（導入計画）― 複数の導入予定を積み上げる動的表
 // 完了ロットの実績から「導入後の出荷日数分布・事故率・出荷頭あたり飼料費/売上/子豚費」を求め、
 // 導入予定（日付・頭数）ごとの出荷を月別に合算する。月ごとの売上単価は上書き可能。
@@ -16299,13 +16461,24 @@ function fcCompute(farm) {
   const months = Object.keys(byMon).sort();
   if(!months.length) { return {err:'導入予定を追加すると、ここに月別の出荷頭数・売上・粗利が表示されます。'}; }
 
+  // 売上単価の優先順位：月ごとの手入力 ＞ 前提欄の売上上書き ＞ 販売条件（過去の枝肉重量・格付けに当てはめ） ＞ 実績平均
+  const globalRevOv = num('fc-ov-rev');
+  const termMemo = new Map();
+  const termsUsed = [];
   const monthsData = months.map(mon => {
     const h = byMon[mon].plan + byMon[mon].stock;
     const hasOv = priceOv[mon]!==undefined;
-    const price = hasOv ? priceOv[mon] : defRev;
-    return { mon, h, stock: byMon[mon].stock, price, hasOv, rev: h*price, fd: h*feed, pg: h*pigletPerShipped };
+    let price = defRev, src = '実績平均', kgPrice = null;
+    const term = termForMonth(farm, mon);
+    if(hasOv) { price = priceOv[mon]; src = '手入力'; }
+    else if(globalRevOv===null && term) {
+      if(!termMemo.has(term)) termMemo.set(term, termRevenue(term, det));
+      const tr = termMemo.get(term);
+      if(tr) { price = tr.perHead; kgPrice = tr.perKg; src = term.label || (term.from.replace('-','/')+'〜の条件'); if(!termsUsed.includes(term)) termsUsed.push(term); }
+    }
+    return { mon, h, stock: byMon[mon].stock, price, hasOv, src, kgPrice, rev: h*price, fd: h*feed, pg: h*pigletPerShipped };
   });
-  return { farm, monthsData, planHead: plans.reduce((a,p)=>a+p.c,0), stockHead, includeStock, refN: refLots.length, totalIntro, avgShipDays, actAcc, accOv, actFcr, feed, tankInfo, actFeedLot, detN: det.length, actRev, piglet };
+  return { farm, monthsData, termsUsed, planHead: plans.reduce((a,p)=>a+p.c,0), stockHead, includeStock, refN: refLots.length, totalIntro, avgShipDays, actAcc, accOv, actFcr, feed, tankInfo, actFeedLot, detN: det.length, actRev, piglet };
 }
 
 function fcCalc() {
@@ -16328,9 +16501,10 @@ function fcCalc() {
     const rev = xs.reduce((a,x)=>a+x.rev,0), fd = xs.reduce((a,x)=>a+x.fd,0), pg = xs.reduce((a,x)=>a+x.pg,0);
     const gp = rev-fd-pg; tH+=h; tRev+=rev; tFeed+=fd; tPig+=pg;
     const [y,m] = mon.split('-');
+    const srcTxt = (x) => x.src + (x.kgPrice ? ` ¥${Math.round(x.kgPrice)}/kg` : '');
     const priceCell = isAll
-      ? `<td class="mn">${fM(h>0?rev/h:0)}</td>`
-      : `<td><input class="fi" style="padding:4px 6px;width:100px;${xs[0].hasOv?'border-color:var(--accent)':''}" type="number" value="${Math.round(xs[0].price)}" onchange="fcSetPrice('${mon}',this.value)"></td>`;
+      ? `<td class="mn">${fM(h>0?rev/h:0)}<div style="font-size:10px;color:var(--muted)">${ok.map(r=>{const x=r.monthsData.find(z=>z.mon===mon);return x?FARMS[r.farm].short.replace('農場','')+':'+srcTxt(x):'';}).filter(Boolean).join(' / ')}</div></td>`
+      : `<td><input class="fi" style="padding:4px 6px;width:100px;${xs[0].hasOv?'border-color:var(--accent)':''}" type="number" value="${Math.round(xs[0].price)}" onchange="fcSetPrice('${mon}',this.value)"><div style="font-size:10px;color:var(--muted)">${srcTxt(xs[0])}</div></td>`;
     const split = isAll ? `<td class="mn" style="font-size:11px;color:var(--muted)">${ok.map(r=>{const x=r.monthsData.find(z=>z.mon===mon);return FARMS[r.farm].short.replace('農場','')+' '+(x?x.h.toFixed(0):0);}).join(' / ')}</td>` : '';
     return `<tr><td>${y}年${parseInt(m)}月</td>
       <td class="mn">${h.toFixed(1)}頭${stock>0.05?`<span style="color:var(--muted);font-size:10px">（在庫${stock.toFixed(0)}）</span>`:''}</td>${split}
@@ -16354,7 +16528,8 @@ function fcCalc() {
         <div class="sr"><span class="sl">平均FCR</span><span class="sv nn">${r.actFcr?r.actFcr.toFixed(2):'-'}</span></div>
         <div class="sr"><span class="sl">飼料費/出荷頭${r.tankInfo?`（タンク実績 ${r.tankInfo.fromM}〜${r.tankInfo.toM}：${r.tankInfo.tons.toFixed(0)}t・${fM(r.tankInfo.cost)} ÷ 出荷${r.tankInfo.heads}頭）`:'（ロット別FCR計算）'}</span><span class="sv nn">${fM(r.feed)}</span></div>
         <div class="sr"><span class="sl">（参考）ロット別FCR方式の飼料費/出荷頭</span><span class="sv nn">${fM(r.actFeedLot)}</span></div>
-        <div class="sr"><span class="sl">売上/出荷頭（仕切書${r.detN}頭の平均）</span><span class="sv nn">${fM(r.actRev)}</span></div>
+        <div class="sr"><span class="sl">売上/出荷頭（仕切書${r.detN}頭の平均・現行実績）</span><span class="sv nn">${fM(r.actRev)}</span></div>
+        <div class="sr"><span class="sl">適用した販売条件</span><span class="sv nn" style="font-size:12px;text-align:right">${r.termsUsed.length ? r.termsUsed.map(t=>`${t.from.replace('-','/')}〜 ${t.label||''}（建値${t.kenne}）`).join('<br>') : '未設定（実績平均を使用）― 「販売条件設定」で登録すると反映されます'}</span></div>
         <div class="sr"><span class="sl">子豚単価（導入頭数加重）</span><span class="sv nn">${fM(r.piglet)}</span></div>
       </div>
     </div>`).join('');
@@ -16373,7 +16548,7 @@ function fcCalc() {
           ${rows}
           <tr class="rct" style="font-weight:700"><td>合計</td><td class="mn">${tH.toFixed(1)}頭</td>${isAll?'<td></td>':''}<td class="mn">${fM(tH>0?tRev/tH:0)}</td><td class="mn">${fM(tRev)}</td><td class="mn">${fM(tFeed)}</td><td class="mn">${fM(tPig)}</td><td class="mn" style="color:${pc}">${fM(tGp)}</td><td class="mn">${fM(tH>0?tGp/tH:0)}</td></tr>
         </tbody></table></div>
-        <div style="font-size:11px;color:var(--muted);margin-top:8px">※ ${isAll?'全農場合算は各農場の導入予定・実績単価で計算した値の合計です（売上単価・導入予定の編集は農場を選んで行います）。':'売上単価は月ごとに書き換えられます（緑枠＝手入力、空にすると実績に戻る）。'}子豚費は出荷頭数に按分（事故分を含む）。粗利は子豚費・飼料費のみ控除し、人件費・薬品費等は含みません。在庫分は導入済みのため子豚費も同じ単価で按分した標準粗利です。${noteErr?'<br>計算できなかった農場：'+noteErr:''}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:8px">※ ${isAll?'全農場合算は各農場の導入予定・実績単価で計算した値の合計です（売上単価・導入予定の編集は農場を選んで行います）。':'売上単価は、登録した販売条件（建値・格落ち条件）を過去の枝肉重量・格付けに当てはめて出荷月ごとに自動計算します（未登録の月は実績平均）。月ごとに書き換えも可能です（緑枠＝手入力、空にすると自動に戻る）。'}子豚費は出荷頭数に按分（事故分を含む）。粗利は子豚費・飼料費のみ控除し、人件費・薬品費等は含みません。在庫分は導入済みのため子豚費も同じ単価で按分した標準粗利です。${noteErr?'<br>計算できなかった農場：'+noteErr:''}</div>
       </div>
     </div>
     ${detail}`;
@@ -18542,6 +18717,7 @@ async function saveFarm() {
     farm1: { name:FARMS.farm1.name, adgT:FARMS.farm1.adgT, fcrT:FARMS.farm1.fcrT, breed:FARMS.farm1.breed, defaultYield:FARMS.farm1.defaultYield, yields:FARMS.farm1.yields, sources:FARMS.farm1.sources, targetCwMin:FARMS.farm1.targetCwMin, targetCwMax:FARMS.farm1.targetCwMax, shipDays:FARMS.farm1.shipDays, barns:FARMS.farm1.barns, skipInvTankSync:FARMS.farm1.skipInvTankSync, summerAdgReduction:FARMS.farm1.summerAdgReduction, targetLiveWeight:FARMS.farm1.targetLiveWeight },
     farm2: { name:FARMS.farm2.name, adgT:FARMS.farm2.adgT, fcrT:FARMS.farm2.fcrT, breed:FARMS.farm2.breed, defaultYield:FARMS.farm2.defaultYield, yields:FARMS.farm2.yields, sources:FARMS.farm2.sources, targetCwMin:FARMS.farm2.targetCwMin, targetCwMax:FARMS.farm2.targetCwMax, shipDays:FARMS.farm2.shipDays, barns:FARMS.farm2.barns, skipInvTankSync:FARMS.farm2.skipInvTankSync, summerAdgReduction:FARMS.farm2.summerAdgReduction, targetLiveWeight:FARMS.farm2.targetLiveWeight },
     common: { yields: COMMON_YIELDS },
+    sales_terms: SALES_TERMS,
   };
   try {
     await api.saveFarmSettings(settingsToSave);

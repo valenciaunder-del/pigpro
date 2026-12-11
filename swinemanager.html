@@ -16185,6 +16185,20 @@ function calcPeriodFcr(farm, from, to) {
 }
 
 // 農場の期間内・消費量加重平均の飼料単価（円/kg）＝飼料費＋運賃込み
+// 飼料種類（piglet=子豚用 / finisher=肥育用）ごとの使用量(t)と加重平均単価(円/kg)
+function calcFeedStatsByType(farm, from, to) {
+  const out = { piglet:{t:0,cost:0,price:0}, finisher:{t:0,cost:0,price:0} };
+  const months = [...new Set(DATA.feedTank.filter(r=>r.farm===farm && r.date).map(r=>r.date.slice(0,7)))].filter(m => (!from || m>=from) && (!to || m<=to));
+  months.forEach(mon => {
+    calcMonthlyUsageByTank(DATA.feedTank, farm, mon).forEach(u => {
+      const ty = u.feed_type==='piglet' ? 'piglet' : 'finisher';
+      const price = getFeedPrice(farm, mon+'-01', ty==='piglet'?'子豚用':'肥育用', getTankBarn(farm, u.tank_name)) || 0;
+      out[ty].t += u.usage; out[ty].cost += u.usage*price;
+    });
+  });
+  ['piglet','finisher'].forEach(ty => { out[ty].price = out[ty].t>0 ? out[ty].cost/out[ty].t/1000 : 0; });
+  return out;
+}
 function calcBlendedFeedPricePerKg(farm, from, to) {
   const farms = farm==='all' ? ['farm1','farm2'] : [farm];
   let totalT = 0, totalCost = 0;
@@ -16841,7 +16855,10 @@ function fcCompute(farm) {
       const cost = tons*1000*calcBlendedFeedPricePerKg(farm, fromM, toM);
       const lotFarm = {}; DATA.lots.forEach(l=>lotFarm[l.id]=l.farm);
       const heads = DATA.ships.filter(x=>lotFarm[x.lot_id]===farm && x.shipped_at && x.count>0 && x.shipped_at.slice(0,7)>=fromM && x.shipped_at.slice(0,7)<=toM).reduce((a,x)=>a+x.count,0);
-      if(heads>0 && cost>0) { tankFeed = cost/heads; tankInfo = { fromM, toM, tons, cost, heads, nMon: mons.length }; recentPrice = calcBlendedFeedPricePerKg(farm, mons[Math.max(0,mons.length-3)], toM) || 0; }
+      if(heads>0 && cost>0) { tankFeed = cost/heads; tankInfo = { fromM, toM, tons, cost, heads, nMon: mons.length };
+        const stAll = calcFeedStatsByType(farm, fromM, toM), stRec = calcFeedStatsByType(farm, mons[Math.max(0,mons.length-3)], toM);
+        tankInfo.byType = {}; ['piglet','finisher'].forEach(ty => { tankInfo.byType[ty] = { tonsMon: stAll[ty].t/mons.length, price: stRec[ty].price || stAll[ty].price }; });
+        recentPrice = calcBlendedFeedPricePerKg(farm, mons[Math.max(0,mons.length-3)], toM) || 0; }
     }
   }
   const actFeed = tankFeed>0 ? tankFeed : actFeedLot;
@@ -16879,11 +16896,14 @@ function fcCompute(farm) {
   const globalRevOv = num('fc-ov-rev');
   // 飼料費：在庫・導入・出荷が安定している前提で「毎月同じ使用量(t)」×「四半期ごとの飼料単価」。前提欄で出荷頭あたり飼料費を上書きした場合・タンク実績が無い場合は出荷頭あたり方式
   const fa = CASH.fcAssume;
-  const tonsDef = tankInfo ? tankInfo.tons / tankInfo.nMon : null;
-  const tonsUse = (fa.qty[farm]!==undefined && fa.qty[farm]!=='' && !isNaN(+fa.qty[farm])) ? +fa.qty[farm] : tonsDef;
-  const useMonthly = tonsUse!=null && tonsUse>0 && recentPrice>0 && num('fc-ov-feed')===null;
+  const FT = ['piglet','finisher'];
+  const okNum = v => v!==undefined && v!=='' && v!==null && !isNaN(+v);
+  const byT = tankInfo ? tankInfo.byType : null;
+  const tonsOf = ty => { const o = fa.qty[farm]; const v = (o && typeof o==='object') ? o[ty] : undefined; return okNum(v) ? +v : (byT ? byT[ty].tonsMon : 0); };
   const qkey = mon => mon.slice(0,4)+'-Q'+(Math.floor((+mon.slice(5,7)-1)/3)+1);
-  const priceQ = mon => { const v = fa.price[qkey(mon)]; return (v!==undefined && v!=='' && !isNaN(+v)) ? +v : recentPrice; };
+  const priceOfQ = (ty, mon) => { const o = fa.price[qkey(mon)]; const v = (o && typeof o==='object') ? o[ty] : o; return okNum(v) ? +v : (byT ? byT[ty].price : 0); };
+  const feedMonth = mon => FT.reduce((a,ty)=>a+tonsOf(ty)*1000*priceOfQ(ty,mon),0);
+  const useMonthly = !!byT && FT.some(ty=>tonsOf(ty)>0 && byT[ty].price>0) && num('fc-ov-feed')===null;
   const termMemo = new Map();
   const termsUsed = [];
   const monthsData = months.map(mon => {
@@ -16897,13 +16917,13 @@ function fcCompute(farm) {
       const tr = termMemo.get(term);
       if(tr) { price = tr.perHead; kgPrice = tr.perKg; src = term.label || (term.from.replace('-','/')+'〜の条件'); if(!termsUsed.includes(term)) termsUsed.push(term); }
     }
-    return { mon, h, stock: byMon[mon].stock, price, hasOv, src, kgPrice, rev: h*price, fd: useMonthly ? tonsUse*1000*priceQ(mon) : h*feed, pg: h*pigletPerShipped };
+    return { mon, h, stock: byMon[mon].stock, price, hasOv, src, kgPrice, rev: h*price, fd: useMonthly ? feedMonth(mon) : h*feed, pg: h*pigletPerShipped };
   });
-  return { farm, monthsData, termsUsed, planHead: plans.reduce((a,p)=>a+p.c,0), stockHead, includeStock, refN: refLots.length, totalIntro, avgShipDays, actAcc, accOv, actFcr, feed, tankInfo, actFeedLot, detN: det.length, actRev, piglet, feedMonthly:useMonthly, feedFor: useMonthly ? (m=>tonsUse*1000*priceQ(m)) : null, tonsUse, tonsDef, recentPrice, quarters:[...new Set(months.map(qkey))] };
+  return { farm, monthsData, termsUsed, planHead: plans.reduce((a,p)=>a+p.c,0), stockHead, includeStock, refN: refLots.length, totalIntro, avgShipDays, actAcc, accOv, actFcr, feed, tankInfo, actFeedLot, detN: det.length, actRev, piglet, feedMonthly:useMonthly, feedFor: useMonthly ? feedMonth : null, byType: byT, tonsOf: {piglet:tonsOf('piglet'), finisher:tonsOf('finisher')}, quarters:[...new Set(months.map(qkey))] };
 }
 
-function fcSetFeedQty(farm, v) { if(v===''||isNaN(+v)) delete CASH.fcAssume.qty[farm]; else CASH.fcAssume.qty[farm] = +v; cfSave(); fcCalc(); }
-function fcSetFeedPrice(q, v) { if(v===''||isNaN(+v)) delete CASH.fcAssume.price[q]; else CASH.fcAssume.price[q] = +v; cfSave(); fcCalc(); }
+function fcSetFeedQty(farm, ty, v) { let o = CASH.fcAssume.qty[farm]; if(!o || typeof o!=='object') o = CASH.fcAssume.qty[farm] = {}; if(v===''||isNaN(+v)) delete o[ty]; else o[ty] = +v; cfSave(); fcCalc(); }
+function fcSetFeedPrice(q, ty, v) { let o = CASH.fcAssume.price[q]; if(!o || typeof o!=='object') o = CASH.fcAssume.price[q] = {}; if(v===''||isNaN(+v)) delete o[ty]; else o[ty] = +v; cfSave(); fcCalc(); }
 function fcSetSgaBase(v) { CASH.sga.base = (v===''||isNaN(+v)) ? 0 : +v; cfSave(); fcCalc(); }
 function fcSetSga(mon, v) { if(v===''||isNaN(+v)) delete CASH.sga.ov[mon]; else CASH.sga.ov[mon] = +v; cfSave(); fcCalc(); }
 const cfSgaFor = (mon) => (CASH.sga.ov[mon]!==undefined ? CASH.sga.ov[mon] : (CASH.sga.base||0));
@@ -16953,11 +16973,13 @@ function fcCalc() {
   // 飼料の前提（毎月の使用量・四半期ごとの単価）と、販管費（全農場合算のとき）
   const quarters = [...new Set(ok.flatMap(r=>r.quarters))].sort();
   const qLabel = q => { const [y,qq] = q.split('-Q'); return `${y}年 ${(qq-1)*3+1}〜${qq*3}月`; };
-  const recent = ok.find(r=>r.recentPrice>0);
-  const feedBox = `<div class="card mb18"><div class="ch"><span class="ct">飼料費の前提（毎月一定の使用量 × 四半期ごとの単価）</span></div><div class="cb">
-    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px">${ok.map(r=>`<div class="fg"><label class="fl">${FARMS[r.farm].short} 毎月の使用量（t）<span style="color:var(--muted)">${r.tonsDef?`（実績平均 ${r.tonsDef.toFixed(1)}t）`:'（タンク実績なし）'}</span></label><input class="fi" type="number" step="0.1" style="width:130px" value="${CASH.fcAssume.qty[r.farm]!==undefined?CASH.fcAssume.qty[r.farm]:''}" placeholder="${r.tonsDef?r.tonsDef.toFixed(1):''}" onchange="fcSetFeedQty('${r.farm}',this.value)"></div>`).join('')}</div>
-    <div style="display:flex;gap:12px;flex-wrap:wrap">${quarters.map(q=>`<div class="fg"><label class="fl">${qLabel(q)} 単価（円/kg）</label><input class="fi" type="number" step="0.1" style="width:130px" value="${CASH.fcAssume.price[q]!==undefined?CASH.fcAssume.price[q]:''}" placeholder="${recent?recent.recentPrice.toFixed(1):''}" onchange="fcSetFeedPrice('${q}',this.value)"></div>`).join('')}</div>
-    <div style="font-size:11px;color:var(--muted);margin-top:8px">※ 空欄は実績（使用量＝タンク実績の月平均、単価＝直近3か月の実際の単価）。単価は四半期ごとに変えられ、2農場共通です。${ok.some(r=>!r.feedMonthly)?'<br>⚠ '+ok.filter(r=>!r.feedMonthly).map(r=>FARMS[r.farm].short).join('・')+'：タンク実績が無い、または前提欄の「出荷頭あたり飼料費」を上書き中のため、出荷頭あたり方式で計算しています。':''}</div>
+  const recent = ok.find(r=>r.byType);
+  const TL = { piglet:'子豚用', finisher:'肥育用' };
+  const qv = (q,ty) => { const o = CASH.fcAssume.price[q]; return (o && typeof o==='object' && o[ty]!==undefined) ? o[ty] : ''; };
+  const feedBox = `<div class="card mb18"><div class="ch"><span class="ct">飼料費の前提（毎月一定の使用量 × 四半期ごとの単価 ― 子豚用・肥育用の別）</span></div><div class="cb">
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px">${ok.map(r=>['piglet','finisher'].map(ty=>{ const q = CASH.fcAssume.qty[r.farm]; const v = (q && typeof q==='object' && q[ty]!==undefined) ? q[ty] : ''; const def = r.byType ? r.byType[ty].tonsMon : null; return `<div class="fg"><label class="fl">${FARMS[r.farm].short} ${TL[ty]} 毎月の使用量（t）<span style="color:var(--muted)">${def!==null?`（実績平均 ${def.toFixed(1)}t）`:'（実績なし）'}</span></label><input class="fi" type="number" step="0.1" style="width:130px" value="${v}" placeholder="${def!==null?def.toFixed(1):''}" onchange="fcSetFeedQty('${r.farm}','${ty}',this.value)"></div>`; }).join('')).join('')}</div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap">${quarters.map(q=>['piglet','finisher'].map(ty=>`<div class="fg"><label class="fl">${qLabel(q)} ${TL[ty]} 単価（円/kg）</label><input class="fi" type="number" step="0.1" style="width:130px" value="${qv(q,ty)}" placeholder="${recent&&recent.byType?recent.byType[ty].price.toFixed(1):''}" onchange="fcSetFeedPrice('${q}','${ty}',this.value)"></div>`).join('')).join('')}</div>
+    <div style="font-size:11px;color:var(--muted);margin-top:8px">※ 空欄は実績（使用量＝タンク実績の月平均、単価＝直近3か月の実際の単価〔飼料単価設定の子豚用・肥育用〕）。単価は四半期ごと・2農場共通です。${ok.some(r=>!r.feedMonthly)?'<br>⚠ '+ok.filter(r=>!r.feedMonthly).map(r=>FARMS[r.farm].short).join('・')+'：タンク実績が無い、または前提欄の「出荷頭あたり飼料費」を上書き中のため、出荷頭あたり方式で計算しています。':''}</div>
   </div></div>`;
   const sgaBox = isAll ? `<div class="card mb18"><div class="ch"><span class="ct">販管費（2農場合算）</span></div><div class="cb">
     <div class="fg" style="max-width:260px"><label class="fl">月額の標準（円/月）</label><input class="fi" type="number" style="width:160px" value="${CASH.sga.base||''}" onchange="fcSetSgaBase(this.value)"></div>

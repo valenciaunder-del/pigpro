@@ -5399,7 +5399,7 @@ function prHtml(kind, r) { // kind: 'buy'（仕入）| 'sell'（販売）
     <span class="pr-g pr-eom" style="display:${t==='eom'?'inline-flex':'none'};gap:4px;align-items:center">締め後 ${prMoSel('pr-eom-mo', r.mo!=null?r.mo:1)} の ${prDaySel('pr-eom-day', r.day!=null?r.day:0)}</span>
     <span class="pr-g pr-days" style="display:${t==='days'?'inline-flex':'none'};gap:4px;align-items:center">
       ${kind==='sell' ? `<select class="fs pr-days-base" style="width:auto"><option value="slaughter" ${r.base!=='ship'?'selected':''}>格付け（屠畜）日</option><option value="ship" ${r.base==='ship'?'selected':''}>出荷日</option></select>から` : '納品日から'}
-      <input type="number" class="fi pr-days-n" style="width:64px" min="0" value="${r.days!=null?r.days:10}">日後</span>
+      <input type="number" class="fi pr-days-n" style="width:64px" min="0" value="${r.days!=null?r.days:10}"><select class="fs pr-days-unit" style="width:auto"><option value="cal" ${r.unit!=='biz'?'selected':''}>日後</option><option value="biz" ${r.unit==='biz'?'selected':''}>営業日後</option></select></span>
     <span class="pr-g pr-half" style="display:${t==='half'?'inline-flex':'none'};gap:4px;align-items:center;flex-wrap:wrap">1〜15日分→${prMoSel('pr-a-mo', a.mo, PR_MO.slice(1,4))}${prDaySel('pr-a-day', a.day)}／16日〜末分→${prMoSel('pr-b-mo', b.mo, PR_MO.slice(1,4))}${prDaySel('pr-b-day', b.day)}</span>
     <select class="fs pr-adj" style="width:auto" title="支払・入金日が土日祝（年末年始含む）のとき"><option value="next" ${r.adj==='next'||!r.adj?'selected':''}>土日祝→翌営業日</option><option value="prev" ${r.adj==='prev'?'selected':''}>土日祝→前営業日</option><option value="none" ${r.adj==='none'?'selected':''}>調整しない</option></select>
   </div>`;
@@ -5414,7 +5414,7 @@ function prRead(rowEl) {
   const q = c => box.querySelector('.'+c);
   const adj = q('pr-adj').value;
   if(t==='eom') return { t, mo:+q('pr-eom-mo').value, day:+q('pr-eom-day').value, adj };
-  if(t==='days') return { t, days:+q('pr-days-n').value||0, base: q('pr-days-base') ? q('pr-days-base').value : 'slaughter', adj };
+  if(t==='days') return { t, days:+q('pr-days-n').value||0, unit:q('pr-days-unit').value, base: q('pr-days-base') ? q('pr-days-base').value : 'slaughter', adj };
   return { t:'half', a:{mo:+q('pr-a-mo').value, day:+q('pr-a-day').value}, b:{mo:+q('pr-b-mo').value, day:+q('pr-b-day').value}, adj };
 }
 function prSummary(r) {
@@ -5423,7 +5423,7 @@ function prSummary(r) {
   const dy = v => +v===0 ? '末日' : v+'日';
   const adj = r.adj==='prev' ? '・前営業日' : r.adj==='none' ? '' : '・翌営業日';
   if(r.t==='eom') return `月末締め ${mo(r.mo)}${dy(r.day)}払い${adj}`;
-  if(r.t==='days') return `${r.base==='ship'?'出荷日':r.base==='slaughter'?'格付日':'納品日'}から${r.days}日後${adj}`;
+  if(r.t==='days') return `${r.base==='ship'?'出荷日':r.base==='slaughter'?'格付日':'納品日'}から${r.days}${r.unit==='biz'?'営業日':'日'}後${r.unit==='biz'?'':adj}`;
   return `半月締め 1〜15日分→${mo(r.a.mo)}${dy(r.a.day)} / 16日〜→${mo(r.b.mo)}${dy(r.b.day)}${adj}`;
 }
 function _partnerRow(listId, cls, kind, inner, rule) {
@@ -16563,6 +16563,11 @@ function cfPayDate(rule, base) { // base: 'YYYY-MM-DD'（納品日・格付日�
   const [y,m,d] = base.split('-').map(Number);
   const eomD = (yy, mm0, day) => { const last = new Date(yy, mm0+1, 0).getDate(); return new Date(yy, mm0, day===0 ? last : Math.min(day,last)); };
   let out;
+  if(rule.t==='days' && rule.unit==='biz') { // ○営業日後（土日祝・年末年始を除いて数える）
+    out = new Date(y, m-1, d); let n = rule.days||0;
+    while(n>0) { out.setDate(out.getDate()+1); if(cfIsBiz(out)) n--; }
+    return _cfYmd(out);
+  }
   if(rule.t==='days') out = new Date(y, m-1, d + (rule.days||0));
   else if(rule.t==='eom') out = eomD(y, m-1+(rule.mo||0), rule.day||0);
   else { const x = d<=15 ? rule.a : rule.b; out = eomD(y, m-1+(x.mo||0), x.day||0); }

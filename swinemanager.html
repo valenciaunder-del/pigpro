@@ -16371,14 +16371,13 @@ function tmLoadLocal() {
   try { const v = JSON.parse(localStorage.getItem('pigpro_sales_terms')||'null'); if(v) SALES_TERMS = Object.assign({farm1:[],farm2:[]}, v); } catch(e) {}
 }
 // 出荷先(buyer)ごとの条件。t.buyer が空の条件は「全出荷先共通」。buyer指定時はその出荷先専用 → 無ければ共通を使う
-function tmB(t) { return normalizeBuyer(t.buyer||'') || ''; } // 登録名に統一した出荷先
 function termForMonth(farm, mon, buyer) {
   const all = (SALES_TERMS[farm]||[]).filter(t=>t.from && t.from<=mon).sort((a,b)=>a.from<b.from?-1:1);
-  const pick = (b) => { const l = all.filter(t=>tmB(t)===b); return l.length ? l[l.length-1] : null; };
+  const pick = (b) => { const l = all.filter(t=>(t.buyer||'')===b); return l.length ? l[l.length-1] : null; };
   return (buyer ? pick(buyer) : null) || pick('');
 }
 function termEnd(farm, t) { // 同じ出荷先区分で、次の適用開始月の前月（無ければ null）
-  const nxt = (SALES_TERMS[farm]||[]).filter(x=>x.from>t.from && tmB(x)===tmB(t)).sort((a,b)=>a.from<b.from?-1:1)[0];
+  const nxt = (SALES_TERMS[farm]||[]).filter(x=>x.from>t.from && (x.buyer||'')===(t.buyer||'')).sort((a,b)=>a.from<b.from?-1:1)[0];
   if(!nxt) return null;
   const [y,m] = nxt.from.split('-').map(Number); const d = new Date(y, m-2, 1);
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
@@ -16426,9 +16425,11 @@ function rTerms() {
   }
   const farm = tmFarm();
   const list = (SALES_TERMS[farm] = SALES_TERMS[farm] || []);
-  list.sort((a,b)=>tmB(a)<tmB(b)?-1:tmB(a)>tmB(b)?1:(a.from<b.from?-1:1));
-  const known = [...new Set([...(FARMS[farm].buyers||[]).map(b=>b.name), ...DATA.slaughter.filter(x=>x.farm===farm).map(x=>x.buyer), ...list.map(x=>tmB(x))].filter(Boolean))];
-  window._tmKnownBuyers = known;
+  list.sort((a,b)=>(a.buyer||'')<(b.buyer||'')?-1:(a.buyer||'')>(b.buyer||'')?1:(a.from<b.from?-1:1));
+  const known = [...new Set([...DATA.slaughter.filter(x=>x.farm===farm).map(x=>x.buyer), ...list.map(x=>x.buyer)].filter(Boolean))];
+  let dl = document.getElementById('tm-buyers');
+  if(!dl) { dl = document.createElement('datalist'); dl.id = 'tm-buyers'; document.body.appendChild(dl); }
+  dl.innerHTML = known.map(b=>`<option value="${b.replace(/"/g,'&quot;')}">`).join('');
   const body = document.getElementById('tm-body');
   if(!list.length) { body.innerHTML = '<div class="card"><div class="cb" style="color:var(--muted)">販売条件がまだ登録されていません。「＋ 条件（適用開始月）を追加」から、現行条件や来期からの新条件を登録してください。</div></div>'; return; }
   const refRows = tmRefRows(farm, 12);
@@ -16437,10 +16438,10 @@ function rTerms() {
   body.innerHTML = list.map((t,i) => {
     const [fy,fm] = t.from.split('-').map(Number);
     const end = termEnd(farm, t);
-    const bRows = tmB(t) ? refRows.filter(r=>slRowBuyer(r)===tmB(t)) : refRows;
-    const useB = !!tmB(t) && bRows.length>=10;
-    const prev = useB || !tmB(t) ? (bRows.length ? termRevenue(t, bRows) : null) : (refRows.length ? termRevenue(t, refRows) : null);
-    const prevNote = tmB(t) ? (useB ? `（${tmB(t)}向けの実績）` : '（この出荷先の実績が少ないため農場全体の実績で試算）') : '';
+    const bRows = t.buyer ? refRows.filter(r=>slRowBuyer(r)===t.buyer) : refRows;
+    const useB = !!t.buyer && bRows.length>=10;
+    const prev = useB || !t.buyer ? (bRows.length ? termRevenue(t, bRows) : null) : (refRows.length ? termRevenue(t, refRows) : null);
+    const prevNote = t.buyer ? (useB ? `（${t.buyer}向けの実績）` : '（この出荷先の実績が少ないため農場全体の実績で試算）') : '';
     const yrs = []; for(let y=nowY-1; y<=nowY+4; y++) yrs.push(y);
     const rule = (g,color) => { const r = t.rules[g]; return `<tr>
       <td style="color:${color};font-weight:700">${g}</td>
@@ -16448,14 +16449,14 @@ function rTerms() {
       <td colspan="2">${g==='上'?`<label style="font-size:11px;color:var(--muted)"><input type="checkbox" ${r.noRange?'checked':''} onchange="tmSet(${i},'rules.${g}.noRange',this.checked)"> 重量範囲規定なし</label>`:''}</td>
       <td>${inp(i,`rules.${g}.low`,r.low)}</td><td>${inp(i,`rules.${g}.high`,r.high)}</td><td>${inp(i,`rules.${g}.pen`,r.pen)}</td></tr>`; };
     return `<div class="card mb18" style="border-top:3px solid var(--accent)">
-      <div class="ch"><span class="ct">${tmB(t)?`【${tmB(t)}】 `:'【全出荷先共通】 '}${fy}年${fm}月〜${end?end.split('-')[0]+'年'+parseInt(end.split('-')[1])+'月':''}${end?'':'（以降）'} ${t.label?'／ '+t.label:''}</span>
+      <div class="ch"><span class="ct">${t.buyer?`【${t.buyer}】 `:'【全出荷先共通】 '}${fy}年${fm}月〜${end?end.split('-')[0]+'年'+parseInt(end.split('-')[1])+'月':''}${end?'':'（以降）'} ${t.label?'／ '+t.label:''}</span>
         <span><button class="btn bg sm" onclick="tmDup(${i})">複製</button> <button class="btn bg sm" onclick="tmDel(${i})">✕ 削除</button></span></div>
       <div class="cb">
         <div class="fg3 mb16">
           <div class="fg"><label class="fl">適用開始月</label><div style="display:flex;gap:6px">
             <select class="fs" id="tm-fy-${i}" onchange="tmSetFrom(${i})">${yrs.map(y=>`<option ${y===fy?'selected':''}>${y}</option>`).join('')}</select>
             <select class="fs" id="tm-fm-${i}" onchange="tmSetFrom(${i})">${Array.from({length:12},(_,k)=>k+1).map(m=>`<option ${m===fm?'selected':''}>${m}</option>`).join('')}</select></div></div>
-          <div class="fg"><label class="fl">出荷先（農場設定の販売先から選択）</label><select class="fs" onchange="tmSet(${i},'buyer',this.value)"><option value="">全出荷先共通</option>${window._tmKnownBuyers.map(b=>`<option value="${b.replace(/"/g,'&quot;')}" ${tmB(t)===b?'selected':''}>${b}</option>`).join('')}</select></div>
+          <div class="fg"><label class="fl">出荷先（空欄＝全出荷先共通）</label><input class="fi" type="text" list="tm-buyers" value="${(t.buyer||'').replace(/"/g,'&quot;')}" placeholder="例：仙台中央卸売市場株式会社" onchange="tmSet(${i},'buyer',this.value)"></div>
           <div class="fg"><label class="fl">名称・メモ（例：悠健豚スライド年契）</label><input class="fi" type="text" value="${(t.label||'').replace(/"/g,'&quot;')}" onchange="tmSet(${i},'label',this.value)"></div>
           <div class="fg"><label class="fl">建値（円/kg・税別）</label>${inp(i,'kenne',t.kenne)}</div>
         </div>
@@ -16892,14 +16893,14 @@ function fcCompute(farm) {
   const rowsByBuyer = {};
   detAll.forEach(r => { const bb = slRowBuyer(r); (rowsByBuyer[bb] = rowsByBuyer[bb] || []).push(r); });
   const histShare = {}; detAll.forEach(r => { const bb = slRowBuyer(r); histShare[bb] = (histShare[bb]||0) + 1/(detAll.length||1); });
-  const termBuyers = [...new Set([...(SALES_TERMS[farm]||[]).map(t=>tmB(t)), ...(FARMS[farm].buyers||[]).map(b=>b.name)].filter(Boolean))];
+  const termBuyers = [...new Set((SALES_TERMS[farm]||[]).map(t=>t.buyer||'').filter(Boolean))];
   const buyerList = [...new Set([...Object.keys(histShare).filter(Boolean), ...termBuyers])];
   const shareOv = FC_STATE.share[farm] || {};
   const baseShare = {}; buyerList.forEach(bb => { baseShare[bb] = (shareOv[bb]!==undefined) ? shareOv[bb]/100 : (histShare[bb]||0); });
   const rowsOf = (bb) => (rowsByBuyer[bb] && rowsByBuyer[bb].length>=10) ? rowsByBuyer[bb] : detAll;
   const actOf = (bb) => { const rr = rowsOf(bb); return rr.length ? rr.reduce((a,r)=>a+(r.amount>0?r.amount:r.unit_price*r.carcass_weight),0)/rr.length : defRev; };
   const termMemo = new Map();
-  const trOf = (t, bb) => { const k = t.from+'|'+tmB(t)+'|'+bb; if(!termMemo.has(k)) termMemo.set(k, termRevenue(t, rowsOf(bb))); return termMemo.get(k); };
+  const trOf = (t, bb) => { const k = t.from+'|'+(t.buyer||'')+'|'+bb; if(!termMemo.has(k)) termMemo.set(k, termRevenue(t, rowsOf(bb))); return termMemo.get(k); };
   const shortB = (bb) => bb.replace(/(株式会社|\(株\)|㈱|ホールディングス)/g,'');
   const hasTerms = (SALES_TERMS[farm]||[]).length > 0;
   const termsUsed = [];
@@ -16910,7 +16911,7 @@ function fcCompute(farm) {
     if(hasOv) { price = priceOv[mon]; src = '手入力'; }
     else if(globalRevOv===null && hasTerms) {
       // その月に使える出荷先：実績のある出荷先は常に可、実績のない新規出荷先は専用条件の開始月以降のみ
-      const avail = buyerList.filter(bb => histShare[bb]>0 || (termForMonth(farm, mon, bb)&&tmB(termForMonth(farm, mon, bb))===bb));
+      const avail = buyerList.filter(bb => histShare[bb]>0 || (termForMonth(farm, mon, bb)||{}).buyer===bb);
       const sw = avail.reduce((a,bb)=>a+baseShare[bb],0);
       const parts = sw>0 ? avail.filter(bb=>baseShare[bb]>0).map(bb=>({ bb, w:baseShare[bb]/sw })) : [{ bb:'', w:1 }];
       let anyTerm = false, pSum = 0, kSum = 0, kW = 0; const names = [];
@@ -16978,7 +16979,7 @@ function fcCalc() {
         <div class="sr"><span class="sl">飼料費/出荷頭${r.tankInfo?`（タンク実績 ${r.tankInfo.fromM}〜${r.tankInfo.toM}：${r.tankInfo.tons.toFixed(0)}t・${fM(r.tankInfo.cost)} ÷ 出荷${r.tankInfo.heads}頭）`:'（ロット別FCR計算）'}</span><span class="sv nn">${fM(r.feed)}</span></div>
         <div class="sr"><span class="sl">（参考）ロット別FCR方式の飼料費/出荷頭</span><span class="sv nn">${fM(r.actFeedLot)}</span></div>
         <div class="sr"><span class="sl">売上/出荷頭（仕切書${r.detN}頭の平均・現行実績）</span><span class="sv nn">${fM(r.actRev)}</span></div>
-        <div class="sr"><span class="sl">適用した販売条件</span><span class="sv nn" style="font-size:12px;text-align:right">${r.termsUsed.length ? r.termsUsed.map(t=>`${t.from.replace('-','/')}〜 ${tmB(t)?shortB0(tmB(t))+' ':''}${t.label||''}（建値${t.kenne}）`).join('<br>') : '未設定（実績平均を使用）― 「販売条件設定」で登録すると反映されます'}</span></div>
+        <div class="sr"><span class="sl">適用した販売条件</span><span class="sv nn" style="font-size:12px;text-align:right">${r.termsUsed.length ? r.termsUsed.map(t=>`${t.from.replace('-','/')}〜 ${t.buyer?shortB0(t.buyer)+' ':''}${t.label||''}（建値${t.kenne}）`).join('<br>') : '未設定（実績平均を使用）― 「販売条件設定」で登録すると反映されます'}</span></div>
         <div class="sr"><span class="sl">子豚単価（導入頭数加重）</span><span class="sv nn">${fM(r.piglet)}</span></div>
       </div>
     </div>`).join('');

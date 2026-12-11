@@ -257,6 +257,7 @@ tbody td{padding:8px 10px;white-space:nowrap;}
   <div class="nv" onclick="gp('sim',this)"><span class="ic">🧮</span><span>販売条件シミュレーター</span></div>
   <div class="nv" onclick="gp('forecast',this)"><span class="ic">🔮</span><span>粗利予測（導入計画）</span></div>
   <div class="sb-sec">収支管理</div>
+  <div class="nv" onclick="gp('cash',this)"><span class="ic">🏦</span><span>資金繰管理</span></div>
   <div class="nv" onclick="gp('pnl',this)"><span class="ic">💹</span><span>収支比較</span></div>
   <div class="nv" onclick="gp('cost',this)"><span class="ic">💴</span><span>コスト管理</span></div>
   <div class="nv" onclick="gp('sales',this)"><span class="ic">💰</span><span>売上・利益</span></div>
@@ -2044,6 +2045,37 @@ tbody td{padding:8px 10px;white-space:nowrap;}
   </div>
 </div>
 
+<!-- 資金繰管理 -->
+<div class="page" id="page-cash">
+  <div style="font-size:12px;color:var(--muted);margin-bottom:14px">農場設定で登録した支払・入金サイト（取引先ごと）から、仕切書・飼料購入・子豚導入の入出金日を計算し、月ごとの資金推移を表示します。販売・飼料・子豚の将来分は「粗利予測（導入計画）」の予測を使います。</div>
+  <div class="card mb16"><div class="cb">
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+      <div class="fg"><label class="fl">農場</label><select class="fs" id="cf-farm" onchange="rCash()"><option value="all">全農場 合算</option><option value="farm1">中田農場</option><option value="farm2">米山農場</option></select></div>
+      <div class="fg"><label class="fl">残高の基準日</label><input class="fi" type="date" id="cf-open-date" onchange="cfOpenChanged()"></div>
+      <div class="fg"><label class="fl">基準日の預金残高（円）</label><input class="fi" type="number" id="cf-open-amt" onchange="cfOpenChanged()" style="width:170px"></div>
+      <div class="fg"><label class="fl">表示期間</label><select class="fs" id="cf-months" onchange="rCash()"><option value="6">6か月</option><option value="12" selected>12か月</option><option value="18">18か月</option></select></div>
+      <label style="font-size:12px;display:flex;gap:4px;align-items:center"><input type="checkbox" id="cf-fc" checked onchange="rCash()">予測（導入計画）を含める</label>
+      <label style="font-size:12px;display:flex;gap:4px;align-items:center"><input type="checkbox" id="cf-cost" checked onchange="rCash()">コスト管理の月次経費を含める</label>
+    </div>
+  </div></div>
+  <div id="cf-body"></div>
+  <div class="card" style="margin-top:16px">
+    <div class="ch"><span class="ct">手入力の入出金（人件費・借入返済・設備投資など）</span></div>
+    <div class="cb">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px">
+        <div class="fg"><label class="fl">日付</label><input class="fi" type="date" id="cf-m-date"></div>
+        <div class="fg"><label class="fl">農場</label><select class="fs" id="cf-m-farm"><option value="farm1">中田農場</option><option value="farm2">米山農場</option></select></div>
+        <div class="fg"><label class="fl">区分</label><select class="fs" id="cf-m-dir"><option value="out">出金</option><option value="in">入金</option></select></div>
+        <div class="fg"><label class="fl">内容</label><input class="fi" id="cf-m-label" placeholder="例：人件費、借入返済" style="width:180px"></div>
+        <div class="fg"><label class="fl">金額（円）</label><input class="fi" type="number" id="cf-m-amt" style="width:130px"></div>
+        <div class="fg"><label class="fl">毎月くり返し（最終月）</label><input class="fi" type="month" id="cf-m-rep"></div>
+        <button class="btn bp sm" onclick="cfAddManual()">＋ 追加</button>
+      </div>
+      <div id="cf-manual-list"></div>
+    </div>
+  </div>
+</div>
+
 <!-- 粗利予測（導入計画） -->
 <div class="page" id="page-forecast">
   <div style="font-size:12px;color:var(--muted);margin-bottom:14px">今後の導入予定（導入日・頭数）を行ごとに入れていくと、過去の完了ロットの実績から月ごとの出荷頭数・売上・粗利を自動で積み上げます。予定は農場ごとにこの端末に保存されます。</div>
@@ -3171,13 +3203,16 @@ tbody td{padding:8px 10px;white-space:nowrap;}
             <label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer"><input type="checkbox" class="s1-ship-day" value="6"> 土</label>
           </div>
         </div>
-        <div style="margin-top:12px">
-          <div class="fl" style="margin-bottom:6px">導入元</div>
+        <div style="margin-top:14px;padding:10px;border:1px solid var(--border);border-radius:8px">
+          <div class="fl" style="font-weight:700;margin-bottom:2px">取引先と支払・入金サイト（資金繰管理に使用）</div>
+          <div style="font-size:10.5px;color:var(--muted2);margin-bottom:8px">仕入は「末締め／前金〜3か月後」、販売は「基準日から○日後」「半月締め」などを設定。土日祝・年末年始は翌営業日などに自動調整します。</div>
+          <div class="fl" style="margin:6px 0">① 飼料・薬品などの仕入元</div>
+          <div id="s1-feed-list" style="display:flex;flex-direction:column;gap:6px"></div>
+          <button class="btn bs sm" style="margin-top:6px" onclick="addFeedRow('farm1')">＋ 仕入元（飼料・薬品等）を追加</button>
+          <div class="fl" style="margin:14px 0 6px">② 子豚の導入元</div>
           <div id="s1-source-list" style="display:flex;flex-direction:column;gap:6px"></div>
           <button class="btn bs sm" style="margin-top:6px" onclick="addSourceRow('farm1')">＋ 導入元を追加</button>
-        </div>
-        <div style="margin-top:12px">
-          <div class="fl" style="margin-bottom:2px">枝肉販売先（仕切書の販売先名を統一）</div>
+          <div class="fl" style="margin:14px 0 2px">③ 枝肉の販売先（仕切書の販売先名を統一）</div>
           <div style="font-size:10.5px;color:var(--muted2);margin-bottom:6px">登録名＋読み取り時の表記ゆれ（カンマ区切り、部分一致）。OCR取込・既存データとも登録名に統一されます</div>
           <div id="s1-buyer-list" style="display:flex;flex-direction:column;gap:6px"></div>
           <button class="btn bs sm" style="margin-top:6px" onclick="addBuyerRow('farm1')">＋ 枝肉販売先を追加</button>
@@ -3223,13 +3258,16 @@ tbody td{padding:8px 10px;white-space:nowrap;}
             <label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer"><input type="checkbox" class="s2-ship-day" value="6"> 土</label>
           </div>
         </div>
-        <div style="margin-top:12px">
-          <div class="fl" style="margin-bottom:6px">導入元</div>
+        <div style="margin-top:14px;padding:10px;border:1px solid var(--border);border-radius:8px">
+          <div class="fl" style="font-weight:700;margin-bottom:2px">取引先と支払・入金サイト（資金繰管理に使用）</div>
+          <div style="font-size:10.5px;color:var(--muted2);margin-bottom:8px">仕入は「末締め／前金〜3か月後」、販売は「基準日から○日後」「半月締め」などを設定。土日祝・年末年始は翌営業日などに自動調整します。</div>
+          <div class="fl" style="margin:6px 0">① 飼料・薬品などの仕入元</div>
+          <div id="s2-feed-list" style="display:flex;flex-direction:column;gap:6px"></div>
+          <button class="btn bs sm" style="margin-top:6px" onclick="addFeedRow('farm2')">＋ 仕入元（飼料・薬品等）を追加</button>
+          <div class="fl" style="margin:14px 0 6px">② 子豚の導入元</div>
           <div id="s2-source-list" style="display:flex;flex-direction:column;gap:6px"></div>
           <button class="btn bs sm" style="margin-top:6px" onclick="addSourceRow('farm2')">＋ 導入元を追加</button>
-        </div>
-        <div style="margin-top:12px">
-          <div class="fl" style="margin-bottom:2px">枝肉販売先（仕切書の販売先名を統一）</div>
+          <div class="fl" style="margin:14px 0 2px">③ 枝肉の販売先（仕切書の販売先名を統一）</div>
           <div style="font-size:10.5px;color:var(--muted2);margin-bottom:6px">登録名＋読み取り時の表記ゆれ（カンマ区切り、部分一致）。OCR取込・既存データとも登録名に統一されます</div>
           <div id="s2-buyer-list" style="display:flex;flex-direction:column;gap:6px"></div>
           <button class="btn bs sm" style="margin-top:6px" onclick="addBuyerRow('farm2')">＋ 枝肉販売先を追加</button>
@@ -5222,6 +5260,7 @@ async function loadAll() {
     DATA = { lots, weights, feeds, deaths, ships, costs, sales, ival, balance, feedMaster, feedPurchase, invDaily, slaughter, slaughterDetail, feedTank, confirmations, feedBrands };
     // 農場設定をSupabaseから復元（localStorageより優先）
     if(farmSettings && farmSettings.sales_terms) { SALES_TERMS = Object.assign({farm1:[],farm2:[]}, farmSettings.sales_terms); } else { tmLoadLocal(); }
+    if(farmSettings && farmSettings.cashflow) { CASH = Object.assign({open:{date:'',amount:0}, manual:[]}, farmSettings.cashflow); } else { cfLoadLocal(); }
     if(farmSettings && Object.keys(farmSettings).length > 0) {
       ['farm1','farm2'].forEach(f => {
         if(farmSettings[f]) {
@@ -5308,7 +5347,7 @@ function updateSBInfo() {
 // ══════════════════════════════════════════════
 // NAVIGATION
 // ══════════════════════════════════════════════
-const PTL = { dashboard:'ダッシュボード',lot:'ロット管理',performance:'成績分析',shipping:'出荷管理',slaughter:'仕切書取込（FAX）','sl-history':'仕切書履歴','carcass-analysis':'枝肉分析','price-analysis':'枝肉単価分析',terms:'販売条件設定',sim:'販売条件シミュレーター',forecast:'粗利予測（導入計画）','production-cost':'生産コスト',pnl:'収支比較',cost:'コスト管理',sales:'売上・利益','monthly-sales':'月次売上明細',accident:'事故損失・在庫評価',daily:'日次表','feed-master':'飼料単価設定','feed-purchase':'飼料購入記録','feed-tank':'飼料タンク管理',headdays:'頭日数・飼料使用推定',inventory:'在庫・飼料管理',report:'月次レポート',abl:'融資資料（ABL）','mf-import':'MF取込（マネーフォワード）',confirm:'月次確定' };
+const PTL = { dashboard:'ダッシュボード',lot:'ロット管理',performance:'成績分析',shipping:'出荷管理',slaughter:'仕切書取込（FAX）','sl-history':'仕切書履歴','carcass-analysis':'枝肉分析','price-analysis':'枝肉単価分析',terms:'販売条件設定',sim:'販売条件シミュレーター',forecast:'粗利予測（導入計画）',cash:'資金繰管理','production-cost':'生産コスト',pnl:'収支比較',cost:'コスト管理',sales:'売上・利益','monthly-sales':'月次売上明細',accident:'事故損失・在庫評価',daily:'日次表','feed-master':'飼料単価設定','feed-purchase':'飼料購入記録','feed-tank':'飼料タンク管理',headdays:'頭日数・飼料使用推定',inventory:'在庫・飼料管理',report:'月次レポート',abl:'融資資料（ABL）','mf-import':'MF取込（マネーフォワード）',confirm:'月次確定' };
 
 function gp(id, el) {
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
@@ -5341,32 +5380,75 @@ function om(id) {
 }
 
 // 歩留まり行を追加
-function addSourceRow(farm, name='') {
-  const n = farm==='farm1'?'1':'2';
-  const list = document.getElementById(`s${n}-source-list`);
+// ── 支払・入金サイト（ルール）──
+// rule = {t:'eom', mo:-1..3, day:0(末)|1-31, adj} / {t:'days', days:N, base:'slaughter'|'ship', adj} / {t:'half', a:{mo,day}, b:{mo,day}, adj}
+// adj: 'next'(翌営業日) | 'prev'(前営業日) | 'none'
+const PR_MO = [[-1,'前月末（前金）'],[0,'当月'],[1,'翌月'],[2,'翌々月'],[3,'3か月後']];
+function prEsc(v) { return String(v==null?'':v).replace(/"/g,'&quot;'); }
+function prMoSel(cls, val, opts) { return `<select class="fs ${cls}" style="width:auto">${(opts||PR_MO).map(([v,l])=>`<option value="${v}" ${+val===v?'selected':''}>${l}</option>`).join('')}</select>`; }
+function prDaySel(cls, val) { let o=`<option value="0" ${+val===0?'selected':''}>末日</option>`; for(let i=1;i<=31;i++) o+=`<option value="${i}" ${+val===i?'selected':''}>${i}日</option>`; return `<select class="fs ${cls}" style="width:auto">${o}</select>`; }
+function prHtml(kind, r) { // kind: 'buy'（仕入）| 'sell'（販売）
+  r = r || {};
+  const t = r.t || '';
+  const types = kind==='sell'
+    ? [['days','基準日から○日後'],['half','半月締め（1〜15日分／16日〜末分）'],['eom','月末締め']]
+    : [['eom','月末締め（前金〜3か月後）'],['days','○日後払い']];
+  const a = r.a||{mo:0,day:25}, b = r.b||{mo:1,day:10};
+  return `<div class="pr-box" data-kind="${kind}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px">
+    <select class="fs pr-t" style="width:auto" onchange="prTypeChanged(this)"><option value="">サイト未設定</option>${types.map(([v,l])=>`<option value="${v}" ${t===v?'selected':''}>${l}</option>`).join('')}</select>
+    <span class="pr-g pr-eom" style="display:${t==='eom'?'inline-flex':'none'};gap:4px;align-items:center">締め後 ${prMoSel('pr-eom-mo', r.mo!=null?r.mo:1)} の ${prDaySel('pr-eom-day', r.day!=null?r.day:0)}</span>
+    <span class="pr-g pr-days" style="display:${t==='days'?'inline-flex':'none'};gap:4px;align-items:center">
+      ${kind==='sell' ? `<select class="fs pr-days-base" style="width:auto"><option value="slaughter" ${r.base!=='ship'?'selected':''}>格付け（屠畜）日</option><option value="ship" ${r.base==='ship'?'selected':''}>出荷日</option></select>から` : '納品日から'}
+      <input type="number" class="fi pr-days-n" style="width:64px" min="0" value="${r.days!=null?r.days:10}">日後</span>
+    <span class="pr-g pr-half" style="display:${t==='half'?'inline-flex':'none'};gap:4px;align-items:center;flex-wrap:wrap">1〜15日分→${prMoSel('pr-a-mo', a.mo, PR_MO.slice(1,4))}${prDaySel('pr-a-day', a.day)}／16日〜末分→${prMoSel('pr-b-mo', b.mo, PR_MO.slice(1,4))}${prDaySel('pr-b-day', b.day)}</span>
+    <select class="fs pr-adj" style="width:auto" title="支払・入金日が土日祝（年末年始含む）のとき"><option value="next" ${r.adj==='next'||!r.adj?'selected':''}>土日祝→翌営業日</option><option value="prev" ${r.adj==='prev'?'selected':''}>土日祝→前営業日</option><option value="none" ${r.adj==='none'?'selected':''}>調整しない</option></select>
+  </div>`;
+}
+function prTypeChanged(sel) {
+  const box = sel.closest('.pr-box'); const t = sel.value;
+  ['eom','days','half'].forEach(k => { const g = box.querySelector('.pr-'+k); if(g) g.style.display = (t===k) ? 'inline-flex' : 'none'; });
+}
+function prRead(rowEl) {
+  const box = rowEl.querySelector('.pr-box'); if(!box) return null;
+  const t = box.querySelector('.pr-t').value; if(!t) return null;
+  const q = c => box.querySelector('.'+c);
+  const adj = q('pr-adj').value;
+  if(t==='eom') return { t, mo:+q('pr-eom-mo').value, day:+q('pr-eom-day').value, adj };
+  if(t==='days') return { t, days:+q('pr-days-n').value||0, base: q('pr-days-base') ? q('pr-days-base').value : 'slaughter', adj };
+  return { t:'half', a:{mo:+q('pr-a-mo').value, day:+q('pr-a-day').value}, b:{mo:+q('pr-b-mo').value, day:+q('pr-b-day').value}, adj };
+}
+function prSummary(r) {
+  if(!r) return '未設定';
+  const mo = v => (PR_MO.find(x=>x[0]===+v)||[0,'?'])[1];
+  const dy = v => +v===0 ? '末日' : v+'日';
+  const adj = r.adj==='prev' ? '・前営業日' : r.adj==='none' ? '' : '・翌営業日';
+  if(r.t==='eom') return `月末締め ${mo(r.mo)}${dy(r.day)}払い${adj}`;
+  if(r.t==='days') return `${r.base==='ship'?'出荷日':r.base==='slaughter'?'格付日':'納品日'}から${r.days}日後${adj}`;
+  return `半月締め 1〜15日分→${mo(r.a.mo)}${dy(r.a.day)} / 16日〜→${mo(r.b.mo)}${dy(r.b.day)}${adj}`;
+}
+function _partnerRow(listId, cls, kind, inner, rule) {
+  const list = document.getElementById(listId); if(!list) return;
   const row = document.createElement('div');
-  row.className = 'source-row';
-  row.style.cssText = 'display:flex;gap:6px;align-items:center';
-  row.innerHTML = `
-    <input class="fi source-name" placeholder="導入元名（例：○○畜産）" value="${name}" style="flex:1">
-    <button onclick="this.parentElement.remove()" style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:16px">×</button>
-  `;
+  row.className = cls;
+  row.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--panel2);border:1px solid var(--border);border-radius:6px';
+  row.innerHTML = `<div style="display:flex;gap:6px;align-items:center">${inner}<button onclick="this.closest('.${cls}').remove()" style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:16px">×</button></div>${prHtml(kind, rule)}`;
   list.appendChild(row);
 }
-
-function addBuyerRow(farm, name='', aliases='') {
+function addFeedRow(farm, name='', cat='飼料', pay=null) {
   const n = farm==='farm1'?'1':'2';
-  const list = document.getElementById(`s${n}-buyer-list`);
-  const esc = v => String(v).replace(/"/g,'&quot;');
-  const row = document.createElement('div');
-  row.className = 'buyer-row';
-  row.style.cssText = 'display:flex;gap:6px;align-items:center';
-  row.innerHTML = `
-    <input class="fi buyer-name" placeholder="登録名（例：日清丸紅飼料(株)）" value="${esc(name)}" style="flex:1">
-    <input class="fi buyer-alias" placeholder="表記ゆれ（例：日清丸紅,東北支店畜産営業課）" value="${esc(aliases)}" style="flex:1.4">
-    <button onclick="this.parentElement.remove()" style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:16px">×</button>
-  `;
-  list.appendChild(row);
+  _partnerRow(`s${n}-feed-list`, 'feed-row', 'buy', `
+    <input class="fi feed-name" placeholder="仕入元名（例：○○飼料）" value="${prEsc(name)}" style="flex:1">
+    <select class="fs feed-cat" style="width:auto">${['飼料','薬品','その他資材'].map(c=>`<option ${c===cat?'selected':''}>${c}</option>`).join('')}</select>`, pay);
+}
+function addSourceRow(farm, name='', pay=null) {
+  const n = farm==='farm1'?'1':'2';
+  _partnerRow(`s${n}-source-list`, 'source-row', 'buy', `<input class="fi source-name" placeholder="導入元名（例：○○畜産）" value="${prEsc(name)}" style="flex:1">`, pay);
+}
+function addBuyerRow(farm, name='', aliases='', pay=null) {
+  const n = farm==='farm1'?'1':'2';
+  _partnerRow(`s${n}-buyer-list`, 'buyer-row', 'sell', `
+    <input class="fi buyer-name" placeholder="登録名（例：日清丸紅飼料(株)）" value="${prEsc(name)}" style="flex:1">
+    <input class="fi buyer-alias" placeholder="表記ゆれ（例：日清丸紅,東北支店畜産営業課）" value="${prEsc(aliases)}" style="flex:1.4">`, pay);
 }
 
 function addYieldRow(farm, slh='', rate='') {
@@ -5458,10 +5540,12 @@ function initFarmSettingsModal() {
     const n = f==='farm1'?'1':'2';
     const srcList = document.getElementById(`s${n}-source-list`);
     srcList.innerHTML = '';
-    (FARMS[f].sources||[]).forEach(s => addSourceRow(f, s));
+    (FARMS[f].sources||[]).forEach(s => addSourceRow(f, s, (FARMS[f].sourcePay||{})[s]||null));
     if(!(FARMS[f].sources||[]).length) addSourceRow(f);
     const bl = document.getElementById(`s${n}-buyer-list`);
-    if(bl) { bl.innerHTML = ''; (FARMS[f].buyers||[]).forEach(b => addBuyerRow(f, b.name, (b.aliases||[]).join(','))); if(!(FARMS[f].buyers||[]).length) addBuyerRow(f); }
+    if(bl) { bl.innerHTML = ''; (FARMS[f].buyers||[]).forEach(b => addBuyerRow(f, b.name, (b.aliases||[]).join(','), b.pay||null)); if(!(FARMS[f].buyers||[]).length) addBuyerRow(f); }
+    const fl = document.getElementById(`s${n}-feed-list`);
+    if(fl) { fl.innerHTML = ''; (FARMS[f].feedSuppliers||[]).forEach(x => addFeedRow(f, x.name, x.cat||'飼料', x.pay||null)); if(!(FARMS[f].feedSuppliers||[]).length) addFeedRow(f); }
   });
   // 豚舎・タンクNo設定
   ['farm1','farm2'].forEach(f => {
@@ -5544,6 +5628,7 @@ function renderPage(id) {
   if(id==='sim')         rSim();
   if(id==='terms')       rTerms();
   if(id==='forecast')    rForecast();
+  if(id==='cash')        rCash();
   if(id==='pnl')        rPnL();
   if(id==='cost')       rCost();
   if(id==='sales')      rSales();
@@ -16434,6 +16519,209 @@ async function tmSave() {
   } catch(e) { notif('クラウド保存に失敗しました（ローカルには保存済み）','r'); }
 }
 
+
+// ══════════════════════════════════════════════
+// 資金繰管理 ― 取引先ごとの支払・入金サイトから入出金日を計算し、月次の資金推移を出す
+// ══════════════════════════════════════════════
+let CASH = { open:{date:'', amount:0}, manual:[] };
+function cfLoadLocal() { try { const v = JSON.parse(localStorage.getItem('pigpro_cashflow')||'null'); if(v) CASH = Object.assign({open:{date:'',amount:0},manual:[]}, v); } catch(e) {} }
+async function cfSave() {
+  try { localStorage.setItem('pigpro_cashflow', JSON.stringify(CASH)); } catch(e) {}
+  try {
+    const cur = await api.getFarmSettings();
+    if(!cur || !cur.farm1) { notif('設定の取得に失敗したため保存を中止しました（ローカルには保存済み）','r'); return; }
+    cur.cashflow = CASH;
+    await api.saveFarmSettings(cur);
+  } catch(e) { notif('クラウド保存に失敗しました（ローカルには保存済み）','r'); }
+}
+const _cfYmd = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const _cfHolMemo = {};
+function cfHolidays(y) { // 国民の祝日（振替休日・国民の休日を含む）＋年末年始（12/31, 1/2, 1/3）
+  if(_cfHolMemo[y]) return _cfHolMemo[y];
+  const set = new Set(); const put = (m,d) => set.add(_cfYmd(new Date(y,m-1,d)));
+  const nthMon = (m,n) => { const f = new Date(y,m-1,1).getDay(); return 1 + ((8-f)%7) + (n-1)*7; };
+  const eq = (a) => Math.floor(a + 0.242194*(y-1980) - Math.floor((y-1980)/4));
+  put(1,1); put(1,nthMon(1,2)); put(2,11); if(y>=2020) put(2,23); put(3,eq(20.8431)); put(4,29); put(5,3); put(5,4); put(5,5);
+  put(7,nthMon(7,3)); if(y>=2016) put(8,11); put(9,nthMon(9,3)); put(9,eq(23.2488)); put(10,nthMon(10,2)); put(11,3); put(11,23);
+  // 国民の休日（祝日に挟まれた平日）
+  [...set].forEach(k => { const d = new Date(k+'T00:00:00'); const n = new Date(d); n.setDate(n.getDate()+2); const mid = new Date(d); mid.setDate(mid.getDate()+1);
+    if(set.has(_cfYmd(n)) && !set.has(_cfYmd(mid)) && mid.getDay()!==0) set.add(_cfYmd(mid)); });
+  // 振替休日（日曜の祝日 → 次の祝日でない日）
+  [...set].forEach(k => { const d = new Date(k+'T00:00:00'); if(d.getDay()===0) { const n = new Date(d); do { n.setDate(n.getDate()+1); } while(set.has(_cfYmd(n))); set.add(_cfYmd(n)); } });
+  put(12,31); put(1,2); put(1,3);
+  return (_cfHolMemo[y] = set);
+}
+function cfIsBiz(d) { const w = d.getDay(); return w!==0 && w!==6 && !cfHolidays(d.getFullYear()).has(_cfYmd(d)); }
+function cfAdjust(d, adj) {
+  if(adj==='none') return _cfYmd(d);
+  const step = adj==='prev' ? -1 : 1; const x = new Date(d);
+  for(let i=0;i<14 && !cfIsBiz(x); i++) x.setDate(x.getDate()+step);
+  return _cfYmd(x);
+}
+function cfPayDate(rule, base) { // base: 'YYYY-MM-DD'（納品日・格付日など）
+  if(!rule || !base) return null;
+  const [y,m,d] = base.split('-').map(Number);
+  const eomD = (yy, mm0, day) => { const last = new Date(yy, mm0+1, 0).getDate(); return new Date(yy, mm0, day===0 ? last : Math.min(day,last)); };
+  let out;
+  if(rule.t==='days') out = new Date(y, m-1, d + (rule.days||0));
+  else if(rule.t==='eom') out = eomD(y, m-1+(rule.mo||0), rule.day||0);
+  else { const x = d<=15 ? rule.a : rule.b; out = eomD(y, m-1+(x.mo||0), x.day||0); }
+  return cfAdjust(out, rule.adj);
+}
+function cfOpenChanged() {
+  CASH.open = { date: document.getElementById('cf-open-date').value, amount: parseFloat(document.getElementById('cf-open-amt').value)||0 };
+  cfSave(); rCash();
+}
+function cfAddManual() {
+  const g = id => document.getElementById(id);
+  const amt = parseFloat(g('cf-m-amt').value)||0;
+  if(!g('cf-m-date').value || !amt) { notif('日付と金額を入力してください','r'); return; }
+  CASH.manual.push({ id:'m'+Date.now(), date:g('cf-m-date').value, farm:g('cf-m-farm').value, label:g('cf-m-label').value.trim()||'手入力', amount: g('cf-m-dir').value==='in' ? Math.abs(amt) : -Math.abs(amt), repeatTo: g('cf-m-rep').value||'' });
+  g('cf-m-amt').value=''; g('cf-m-label').value=''; g('cf-m-rep').value='';
+  cfSave(); rCash();
+}
+function cfDelManual(id) { CASH.manual = CASH.manual.filter(x=>x.id!==id); cfSave(); rCash(); }
+
+// 入出金イベントを作る。cat: sales / feed / piglet / cost / min / mout
+function cfBuild(sel, includeFc, includeCost, openDate, endDate) {
+  const farms = sel==='all' ? ['farm1','farm2'] : [sel];
+  const today = _cfYmd(new Date());
+  const ev = []; let unsched = 0;
+  const push = (e) => { if(!e.amount) return; if(!e.date) { unsched++; return; } if(e.date < openDate || e.date > endDate) return; ev.push(e); };
+  const monEnd = (mon) => { const [y,m] = mon.split('-').map(Number); return _cfYmd(new Date(y, m, 0)); };
+  farms.forEach(f => {
+    const F = FARMS[f];
+    const buyerRule = nm => ((F.buyers||[]).find(b=>b.name===nm)||{}).pay || null;
+    const fl = F.feedSuppliers||[];
+    const feedSup = fl.find(x=>x.cat==='飼料'&&x.pay) || fl.find(x=>x.pay) || null;
+    const medSup  = fl.find(x=>x.cat==='薬品'&&x.pay) || feedSup;
+    const srcRule = nm => (F.sourcePay||{})[nm] || (F.sources||[]).map(x=>(F.sourcePay||{})[x]).find(Boolean) || null;
+    // 販売（仕切書）
+    DATA.slaughter.filter(x=>x.farm===f).forEach(sh => {
+      const amt = sh.net_payment || sh.total_amount || 0;
+      const rule = buyerRule(sh.buyer);
+      const base = (rule && rule.t==='days' && rule.base==='ship') ? (sh.shipped_at_farm||sh.shipped_at) : (sh.slaughtered_at || sh.shipped_at);
+      const date = sh.payment_date || (rule ? cfPayDate(rule, base) : null);
+      push({ date, farm:f, cat:'sales', partner:sh.buyer||'-', label:`仕切書 ${sh.shipped_at||''} ${sh.head_count||0}頭`, amount:amt, est:date>today, rule:rule });
+    });
+    // 飼料購入
+    DATA.feedPurchase.filter(x=>x.farm===f).forEach(pu => {
+      const date = feedSup ? cfPayDate(feedSup.pay, pu.purchased_at) : null;
+      push({ date, farm:f, cat:'feed', partner:feedSup?feedSup.name:'（仕入元のサイト未設定）', label:`飼料購入 ${pu.purchased_at||''} ${pu.feed_type||''}`, amount:-(pu.total_amount||0), est:date>today, rule:feedSup&&feedSup.pay });
+    });
+    // 子豚導入
+    DATA.lots.filter(l=>l.farm===f && l.start_date && l.price>0 && l.count>0).forEach(l => {
+      const rule = srcRule(l.source);
+      const date = rule ? cfPayDate(rule, l.start_date) : null;
+      push({ date, farm:f, cat:'piglet', partner:l.source||'-', label:`子豚導入 ${l.start_date} ${l.count}頭（${l.id}）`, amount:-(l.price*l.count), est:date>today, rule });
+    });
+    // コスト管理の月次経費（飼料費・素豚費は購入記録／ロットで計上済みのため除外、減価償却は非現金）
+    if(includeCost) DATA.costs.filter(c=>c.farm===f && c.month && !['飼料費','素豚費','減価償却費'].includes(c.cost_type)).forEach(c => {
+      const isMed = c.cost_type==='衛生・医薬品費';
+      const rule = isMed && medSup ? medSup.pay : null;
+      const date = rule ? cfPayDate(rule, monEnd(c.month)) : monEnd(c.month);
+      push({ date, farm:f, cat:'cost', partner:isMed&&medSup?medSup.name:c.cost_type, label:`${c.month} ${c.cost_type}${c.note?'（'+c.note+'）':''}`, amount:-(c.amount||0), est:date>today, rule });
+    });
+    // 予測（粗利予測の導入計画・出荷予測）
+    if(includeFc) {
+      let res = null; try { res = fcCompute(f); } catch(e) {}
+      if(res && !res.err) {
+        const curMon = today.slice(0,7);
+        const bi = (res.buyersInfo||[]).filter(x=>x.cur>0); const sw = bi.reduce((a,x)=>a+x.cur,0);
+        const parts = sw>0 ? bi.map(x=>({ b:x.b, w:x.cur/sw })) : [{ b:'', w:1 }];
+        res.monthsData.forEach(m => {
+          if(m.mon < curMon) return;
+          [8,23].forEach(day => {
+            let base = m.mon+'-'+String(day).padStart(2,'0'); if(base <= today) { const t = new Date(); t.setDate(t.getDate()+1); base = _cfYmd(t); }
+            parts.forEach(pt => {
+              const rule = buyerRule(pt.b) || ((F.buyers||[]).find(b=>b.pay)||{}).pay || null;
+              push({ date: rule ? cfPayDate(rule, base) : null, farm:f, cat:'sales', partner:(pt.b||'販売先')+'（予測）', label:`${m.mon} 出荷予測`, amount:m.rev*pt.w/2, est:true, fc:true, rule });
+            });
+          });
+          if(m.mon > curMon) push({ date: feedSup ? cfPayDate(feedSup.pay, m.mon+'-15') : null, farm:f, cat:'feed', partner:(feedSup?feedSup.name:'飼料')+'（予測）', label:`${m.mon} 飼料費予測`, amount:-m.fd, est:true, fc:true, rule:feedSup&&feedSup.pay });
+        });
+        (FC_STATE.plans[f]||[]).filter(pl=>pl.d && pl.c>0 && pl.d>today).forEach(pl => {
+          const rule = srcRule(null);
+          push({ date: rule ? cfPayDate(rule, pl.d) : null, farm:f, cat:'piglet', partner:'子豚導入（予測）', label:`導入予定 ${pl.d} ${pl.c}頭`, amount:-(pl.c*(res.piglet||0)), est:true, fc:true, rule });
+        });
+      }
+    }
+  });
+  // 手入力
+  CASH.manual.filter(m => sel==='all' || m.farm===sel).forEach(m => {
+    const first = m.date; const last = m.repeatTo ? m.repeatTo+'-31' : m.date;
+    const d0 = new Date(first+'T00:00:00');
+    for(let i=0;i<60;i++) {
+      const d = new Date(d0.getFullYear(), d0.getMonth()+i, d0.getDate());
+      if(d.getDate()!==d0.getDate()) d.setDate(0); // 月末日のずれ補正
+      const ymd = _cfYmd(d); if(ymd > last) break;
+      push({ date:ymd, farm:m.farm, cat: m.amount>=0?'min':'mout', partner:'手入力', label:m.label, amount:m.amount, est:ymd>today, manual:true });
+      if(!m.repeatTo) break;
+    }
+  });
+  ev.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+  return { ev, unsched };
+}
+
+function rCash() {
+  const g = id => document.getElementById(id);
+  if(!g('cf-body')) return;
+  const today = _cfYmd(new Date());
+  if(!CASH.open.date) CASH.open.date = today;
+  if(document.activeElement!==g('cf-open-date')) g('cf-open-date').value = CASH.open.date;
+  if(document.activeElement!==g('cf-open-amt')) g('cf-open-amt').value = CASH.open.amount||'';
+  const sel = g('cf-farm').value, N = parseInt(g('cf-months').value)||12;
+  const od = new Date(CASH.open.date+'T00:00:00');
+  const startMon = _cfYmd(od).slice(0,7);
+  const endD = new Date(od.getFullYear(), od.getMonth()+N, 0), endDate = _cfYmd(endD);
+  const { ev, unsched } = cfBuild(sel, g('cf-fc').checked, g('cf-cost').checked, CASH.open.date, endDate);
+  const mons = []; for(let i=0;i<N;i++) { const d = new Date(od.getFullYear(), od.getMonth()+i, 1); mons.push(_cfYmd(d).slice(0,7)); }
+  const cats = ['sales','min','feed','piglet','cost','mout'];
+  const agg = {}; mons.forEach(m => agg[m] = { sales:0, min:0, feed:0, piglet:0, cost:0, mout:0, est:false });
+  ev.forEach(e => { const a = agg[e.date.slice(0,7)]; if(a) { a[e.cat] += e.amount; if(e.est) a.est = true; } });
+  let bal = CASH.open.amount||0, minBal = Infinity, minMon = '', shortMon = '';
+  const rows = mons.map(m => {
+    const a = agg[m]; const inn = a.sales + a.min, out = a.feed + a.piglet + a.cost + a.mout; bal += inn + out;
+    if(bal < minBal) { minBal = bal; minMon = m; } if(bal < 0 && !shortMon) shortMon = m;
+    return { m, a, inn, out, bal };
+  });
+  const [oy,om] = startMon.split('-');
+  const lbl = m => { const [y,mm] = m.split('-'); return `${y}年${+mm}月`; };
+  const c = v => v<0 ? 'color:var(--danger)' : '';
+  const body = g('cf-body');
+  const noRule = [];
+  ['farm1','farm2'].filter(f=>sel==='all'||sel===f).forEach(f => {
+    if(!(FARMS[f].buyers||[]).some(b=>b.pay)) noRule.push(`${FARMS[f].name}：枝肉販売先の入金サイト`);
+    if(!(FARMS[f].feedSuppliers||[]).some(x=>x.pay)) noRule.push(`${FARMS[f].name}：飼料仕入元の支払サイト`);
+    if(!Object.keys(FARMS[f].sourcePay||{}).length) noRule.push(`${FARMS[f].name}：子豚導入元の支払サイト`);
+  });
+  const upcoming = ev.filter(e=>e.date>=today).slice(0,80);
+  body.innerHTML = `
+    ${noRule.length||unsched ? `<div class="card mb16" style="border-left:3px solid var(--warn)"><div class="cb" style="font-size:12px;color:var(--muted2)">⚠ 未設定：${noRule.join(' ／ ')||'なし'}${unsched?`<br>支払・入金日を計算できなかった取引が${unsched}件あります（サイト未設定の取引先は資金繰に含まれません）。農場設定の「取引先と支払・入金サイト」で設定してください。`:''}</div></div>`:''}
+    <div class="kgrid mb18" style="grid-template-columns:repeat(4,1fr)">
+      <div class="kcard g"><div class="kl">基準日の残高</div><div class="kv">${fM(CASH.open.amount||0)}</div><div class="kd">${CASH.open.date}</div></div>
+      <div class="kcard ${minBal<0?'r':'c'}"><div class="kl">期間内の最低月末残高</div><div class="kv" style="${c(minBal)}">${fM(minBal===Infinity?0:minBal)}</div><div class="kd">${minMon?lbl(minMon):'-'}</div></div>
+      <div class="kcard o"><div class="kl">期間末の残高</div><div class="kv" style="${c(bal)}">${fM(bal)}</div><div class="kd">${lbl(mons[mons.length-1])}</div></div>
+      <div class="kcard ${shortMon?'r':'g'}"><div class="kl">資金ショート</div><div class="kv">${shortMon?lbl(shortMon):'なし'}</div><div class="kd">${shortMon?'月末残高がマイナス':'期間内はプラスを維持'}</div></div>
+    </div>
+    <div class="card mb16"><div class="ch"><span class="ct">月次 入出金と月末残高</span></div><div class="cb" style="overflow-x:auto">
+      <table class="pt"><thead><tr><th>月</th><th>枝肉販売</th><th>その他入金</th><th>飼料・薬品</th><th>子豚</th><th>経費</th><th>手入力出金</th><th>収支</th><th>月末残高</th></tr></thead><tbody>
+      ${rows.map(r=>`<tr><td>${lbl(r.m)}${r.a.est?' <span class="bdg gr">予定含む</span>':''}</td>
+        <td class="mn">${fM(r.a.sales)}</td><td class="mn">${fM(r.a.min)}</td><td class="mn" style="${c(r.a.feed)}">${fM(r.a.feed)}</td><td class="mn" style="${c(r.a.piglet)}">${fM(r.a.piglet)}</td><td class="mn" style="${c(r.a.cost)}">${fM(r.a.cost)}</td><td class="mn" style="${c(r.a.mout)}">${fM(r.a.mout)}</td>
+        <td class="mn" style="${c(r.inn+r.out)}">${fM(r.inn+r.out)}</td><td class="mn" style="font-weight:700;${c(r.bal)}">${fM(r.bal)}</td></tr>`).join('')}
+      </tbody></table>
+      <div style="font-size:11px;color:var(--muted2);margin-top:8px">※ 本日以前の入出金は実績（支払・入金済み）として扱います。販売の実績は仕切書の支払日があればそれを優先します。飼料購入・子豚導入は「①飼料等の仕入元」「②導入元」の先頭（サイト設定済み）の条件で計算します（購入記録に仕入元の項目がないため）。予測は出荷を月の8日・23日に半分ずつ、飼料費は月の15日基準で置いています。</div>
+    </div></div>
+    <div class="card"><div class="ch"><span class="ct">今後の入出金予定（本日以降・最大80件）</span></div><div class="cb" style="overflow-x:auto">
+      <table class="pt"><thead><tr><th>日付</th><th>農場</th><th>区分</th><th>取引先</th><th>内容</th><th>金額</th><th>サイト</th></tr></thead><tbody>
+      ${upcoming.map(e=>`<tr><td class="mn">${e.date}</td><td>${fb(e.farm)}</td><td>${e.amount>=0?'入金':'出金'}</td><td>${e.partner}</td><td>${e.label}${e.fc?' <span class="bdg gr">予測</span>':''}</td><td class="mn" style="${c(e.amount)}">${fM(e.amount)}</td><td style="font-size:11px;color:var(--muted2)">${e.rule?prSummary(e.rule):(e.manual||e.cat==='cost')?'月末':'未設定'}</td></tr>`).join('') || '<tr><td colspan="7" style="color:var(--muted)">予定はありません</td></tr>'}
+      </tbody></table>
+    </div></div>`;
+  const ml = g('cf-manual-list');
+  const mans = CASH.manual.filter(m => sel==='all' || m.farm===sel);
+  ml.innerHTML = mans.length ? `<table class="pt"><thead><tr><th>開始日</th><th>農場</th><th>内容</th><th>金額</th><th>くり返し</th><th></th></tr></thead><tbody>${mans.map(m=>`<tr><td class="mn">${m.date}</td><td>${fb(m.farm)}</td><td>${m.label}</td><td class="mn" style="${c(m.amount)}">${fM(m.amount)}</td><td>${m.repeatTo?'毎月〜'+m.repeatTo:'1回'}</td><td><button class="btn bg sm" onclick="cfDelManual('${m.id}')">削除</button></td></tr>`).join('')}</tbody></table>` : '<div style="font-size:12px;color:var(--muted)">登録なし</div>';
+}
+
 // ══════════════════════════════════════════════
 // 粗利予測（導入計画）― 複数の導入予定を積み上げる動的表
 // 完了ロットの実績から「導入後の出荷日数分布・事故率・出荷頭あたり飼料費/売上/子豚費」を求め、
@@ -18860,10 +19148,16 @@ async function saveFarm() {
     const n = f==='farm1'?'1':'2';
     const rows = document.querySelectorAll(`#s${n}-source-list .source-row`);
     FARMS[f].sources = [...rows].map(r=>r.querySelector('.source-name').value.trim()).filter(Boolean);
+    FARMS[f].sourcePay = {};
+    [...rows].forEach(r => { const nm = r.querySelector('.source-name').value.trim(); const pr = prRead(r); if(nm && pr) FARMS[f].sourcePay[nm] = pr; });
     FARMS[f].buyers = [...document.querySelectorAll(`#s${n}-buyer-list .buyer-row`)].map(r=>({
       name: r.querySelector('.buyer-name').value.trim(),
-      aliases: r.querySelector('.buyer-alias').value.split(/[,、，]/).map(x=>x.trim()).filter(Boolean)
+      aliases: r.querySelector('.buyer-alias').value.split(/[,、，]/).map(x=>x.trim()).filter(Boolean),
+      pay: prRead(r)
     })).filter(b=>b.name);
+    FARMS[f].feedSuppliers = [...document.querySelectorAll(`#s${n}-feed-list .feed-row`)].map(r=>({
+      name: r.querySelector('.feed-name').value.trim(), cat: r.querySelector('.feed-cat').value, pay: prRead(r)
+    })).filter(x=>x.name);
   });
   renormalizeBuyers();
   // 豚舎・タンクNo保存
@@ -18884,10 +19178,11 @@ async function saveFarm() {
   Object.assign(TANK_NAME_MAP, buildTankNameMap());
   // Supabaseに保存（localStorageにも念のため）
   const settingsToSave = {
-    farm1: { name:FARMS.farm1.name, adgT:FARMS.farm1.adgT, fcrT:FARMS.farm1.fcrT, breed:FARMS.farm1.breed, defaultYield:FARMS.farm1.defaultYield, yields:FARMS.farm1.yields, sources:FARMS.farm1.sources, buyers:FARMS.farm1.buyers, targetCwMin:FARMS.farm1.targetCwMin, targetCwMax:FARMS.farm1.targetCwMax, shipDays:FARMS.farm1.shipDays, barns:FARMS.farm1.barns, skipInvTankSync:FARMS.farm1.skipInvTankSync, summerAdgReduction:FARMS.farm1.summerAdgReduction, targetLiveWeight:FARMS.farm1.targetLiveWeight },
-    farm2: { name:FARMS.farm2.name, adgT:FARMS.farm2.adgT, fcrT:FARMS.farm2.fcrT, breed:FARMS.farm2.breed, defaultYield:FARMS.farm2.defaultYield, yields:FARMS.farm2.yields, sources:FARMS.farm2.sources, buyers:FARMS.farm2.buyers, targetCwMin:FARMS.farm2.targetCwMin, targetCwMax:FARMS.farm2.targetCwMax, shipDays:FARMS.farm2.shipDays, barns:FARMS.farm2.barns, skipInvTankSync:FARMS.farm2.skipInvTankSync, summerAdgReduction:FARMS.farm2.summerAdgReduction, targetLiveWeight:FARMS.farm2.targetLiveWeight },
+    farm1: { name:FARMS.farm1.name, adgT:FARMS.farm1.adgT, fcrT:FARMS.farm1.fcrT, breed:FARMS.farm1.breed, defaultYield:FARMS.farm1.defaultYield, yields:FARMS.farm1.yields, sources:FARMS.farm1.sources, buyers:FARMS.farm1.buyers, feedSuppliers:FARMS.farm1.feedSuppliers, sourcePay:FARMS.farm1.sourcePay, targetCwMin:FARMS.farm1.targetCwMin, targetCwMax:FARMS.farm1.targetCwMax, shipDays:FARMS.farm1.shipDays, barns:FARMS.farm1.barns, skipInvTankSync:FARMS.farm1.skipInvTankSync, summerAdgReduction:FARMS.farm1.summerAdgReduction, targetLiveWeight:FARMS.farm1.targetLiveWeight },
+    farm2: { name:FARMS.farm2.name, adgT:FARMS.farm2.adgT, fcrT:FARMS.farm2.fcrT, breed:FARMS.farm2.breed, defaultYield:FARMS.farm2.defaultYield, yields:FARMS.farm2.yields, sources:FARMS.farm2.sources, buyers:FARMS.farm2.buyers, feedSuppliers:FARMS.farm2.feedSuppliers, sourcePay:FARMS.farm2.sourcePay, targetCwMin:FARMS.farm2.targetCwMin, targetCwMax:FARMS.farm2.targetCwMax, shipDays:FARMS.farm2.shipDays, barns:FARMS.farm2.barns, skipInvTankSync:FARMS.farm2.skipInvTankSync, summerAdgReduction:FARMS.farm2.summerAdgReduction, targetLiveWeight:FARMS.farm2.targetLiveWeight },
     common: { yields: COMMON_YIELDS },
     sales_terms: SALES_TERMS,
+    cashflow: CASH,
   };
   try {
     await api.saveFarmSettings(settingsToSave);

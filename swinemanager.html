@@ -1423,7 +1423,10 @@ tbody td{padding:8px 10px;white-space:nowrap;}
               </select>
             </div>
             <div class="sr"><span class="sl">と畜場</span><span class="sv" id="sl-r-slh">-</span></div>
-            <div class="sr"><span class="sl">販売先</span><span class="sv" id="sl-r-buyer">-</span></div>
+            <div class="sr"><span class="sl">販売先</span><span class="sv" id="sl-r-buyer" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+              <select class="fi" id="sl-r-buyer-sel" style="width:210px;font-size:12px" onchange="slBuyerSelChanged()"></select>
+              <input class="fi" id="sl-r-buyer-other" placeholder="販売先名を入力" style="width:210px;font-size:12px;display:none" onchange="slBuyerOtherChanged()">
+            </span></div>
             <div class="sr"><span class="sl">出荷頭数</span><input class="fi" type="number" id="sl-r-cnt" style="width:120px" onchange="slChangeHeadCount()"></div>
             <div class="sr"><span class="sl">枝肉重量合計</span><input class="fi" type="number" id="sl-r-wt" step="0.1" style="width:120px" onchange="updateSlSummary()"></div>
             <div class="sr"><span class="sl">平均枝肉重</span><span class="sv mn" id="sl-r-avg-wt">-</span></div>
@@ -13100,6 +13103,41 @@ function calcSlStats(details) {
 
 
 // 仕切書プレビューの農場手動変更
+// 販売先：農場設定の登録リストから自動選択。一致しなければ「その他」にして手入力
+function slBuyerOptions() {
+  const set = new Set();
+  ['farm1','farm2'].forEach(f => (FARMS[f].buyers||[]).forEach(b => b.name && set.add(b.name)));
+  ['伊藤ハム米久ホールディングス(株)','仙台中央卸売市場株式会社','太田産商株式会社','伊藤忠飼料株式会社'].forEach(n => set.add(n));
+  return [...set];
+}
+function slBuyerRender() {
+  const sel = document.getElementById('sl-r-buyer-sel'), oth = document.getElementById('sl-r-buyer-other');
+  if(!sel || !SL_DATA?.sheet) return;
+  const cur = SL_DATA.sheet.buyer || '';
+  const opts = slBuyerOptions();
+  const esc = v => String(v).replace(/"/g,'&quot;');
+  const isKnown = cur && opts.includes(cur);
+  sel.innerHTML = (cur ? '' : '<option value="">（未選択）</option>') + opts.map(o=>`<option value="${esc(o)}">${o}</option>`).join('') + '<option value="__other__">その他の販売先…</option>';
+  sel.value = isKnown ? cur : (cur ? '__other__' : '');
+  oth.style.display = sel.value==='__other__' ? '' : 'none';
+  oth.value = sel.value==='__other__' ? cur : '';
+  sel.style.borderColor = isKnown ? '' : 'var(--warn, #f59e0b)';
+}
+function slBuyerSelChanged() {
+  const sel = document.getElementById('sl-r-buyer-sel'), oth = document.getElementById('sl-r-buyer-other');
+  if(!SL_DATA?.sheet) return;
+  if(sel.value==='__other__') { oth.style.display = ''; oth.focus(); SL_DATA.sheet.buyer = oth.value.trim() || null; }
+  else { oth.style.display = 'none'; SL_DATA.sheet.buyer = sel.value || null; }
+  sel.style.borderColor = sel.value && sel.value!=='__other__' ? '' : 'var(--warn, #f59e0b)';
+  updateSlSummary();
+}
+function slBuyerOtherChanged() {
+  if(!SL_DATA?.sheet) return;
+  const v = document.getElementById('sl-r-buyer-other').value.trim();
+  SL_DATA.sheet.buyer = v ? normalizeBuyer(v) : null;
+  updateSlSummary();
+}
+
 function slChangeFarm(farmId) {
   if(!SL_DATA?.sheet) return;
   SL_DATA.sheet.farm      = farmId;
@@ -13187,7 +13225,7 @@ function renderSlPreview(data) {
   if(shippedAtEl) shippedAtEl.value = s.shipped_at_farm || s.shipped_at || '';
   const farmSel = document.getElementById('sl-r-farm'); if(farmSel) farmSel.value = s.farm || 'farm1';
   document.getElementById('sl-r-slh').textContent   = s.slaughterhouse||'-';
-  if(document.getElementById('sl-r-buyer')) document.getElementById('sl-r-buyer').textContent = s.buyer||'-';
+  slBuyerRender();
   document.getElementById('sl-r-cnt').value   = s.head_count || 0;
   document.getElementById('sl-r-wt').value    = s.total_carcass_kg || 0;
   document.getElementById('sl-r-mkt').textContent   = s.market_price ? fM(s.market_price)+'/kg' : '-';

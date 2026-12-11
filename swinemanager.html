@@ -5259,7 +5259,7 @@ async function loadAll() {
     DATA = { lots, weights, feeds, deaths, ships, costs, sales, ival, balance, feedMaster, feedPurchase, invDaily, slaughter, slaughterDetail, feedTank, confirmations, feedBrands };
     // 農場設定をSupabaseから復元（localStorageより優先）
     if(farmSettings && farmSettings.sales_terms) { SALES_TERMS = Object.assign({farm1:[],farm2:[]}, farmSettings.sales_terms); } else { tmLoadLocal(); }
-    if(farmSettings && farmSettings.cashflow) { CASH = Object.assign({open:{date:'',amount:0}, manual:[]}, farmSettings.cashflow); } else { cfLoadLocal(); }
+    if(farmSettings && farmSettings.cashflow) { CASH = Object.assign({open:{date:'',amount:0}, manual:[]}, farmSettings.cashflow); cfNorm(); } else { cfLoadLocal(); }
     if(farmSettings && Object.keys(farmSettings).length > 0) {
       ['farm1','farm2'].forEach(f => {
         if(farmSettings[f]) {
@@ -16506,8 +16506,10 @@ async function tmSave() {
 // ══════════════════════════════════════════════
 // 資金繰管理 ― 取引先ごとの支払・入金サイトから入出金日を計算し、月次の資金推移を出す
 // ══════════════════════════════════════════════
-let CASH = { open:{date:'', amount:0}, manual:[] };
-function cfLoadLocal() { try { const v = JSON.parse(localStorage.getItem('pigpro_cashflow')||'null'); if(v) CASH = Object.assign({open:{date:'',amount:0},manual:[]}, v); } catch(e) {} }
+let CASH = { open:{date:'', amount:0}, manual:[], sga:{base:0, ov:{}}, fcAssume:{qty:{}, price:{}} };
+// sga: 販管費（2農場合算・月額 base と月ごとの上書き ov）／ fcAssume: 粗利予測の飼料前提（農場別 毎月の使用量t、四半期ごとの飼料単価 円/kg）
+function cfNorm() { CASH.sga = Object.assign({base:0, ov:{}}, CASH.sga||{}); CASH.fcAssume = Object.assign({qty:{}, price:{}}, CASH.fcAssume||{}); CASH.fcAssume.qty = CASH.fcAssume.qty||{}; CASH.fcAssume.price = CASH.fcAssume.price||{}; }
+function cfLoadLocal() { try { const v = JSON.parse(localStorage.getItem('pigpro_cashflow')||'null'); if(v) CASH = Object.assign({open:{date:'',amount:0},manual:[]}, v); } catch(e) {} cfNorm(); }
 async function cfSave() {
   try { localStorage.setItem('pigpro_cashflow', JSON.stringify(CASH)); } catch(e) {}
   try {
@@ -16635,6 +16637,15 @@ function cfBuild(sel, includeFc, includeCost, openDate, endDate) {
       }
     }
   });
+  // 販管費（全農場合算のときだけ、来月以降を出金として計上。当月以前はコスト管理の実績に含まれる想定）
+  if(includeFc && sel==='all') {
+    const nowMon = today.slice(0,7);
+    for(let i=0;i<30;i++) {
+      const d0 = new Date(); const dm = new Date(d0.getFullYear(), d0.getMonth()+1+i, 1); const mon = _cfYmd(dm).slice(0,7);
+      const amt = cfSgaFor(mon); if(!(amt>0) || mon<=nowMon) continue;
+      push({ date: monEnd(mon), farm:'共通', cat:'cost', partner:'販管費（予測）', label:`${mon} 販管費`, amount:-amt, est:true, fc:true });
+    }
+  }
   // 手入力
   CASH.manual.filter(m => sel==='all' || m.farm===sel).forEach(m => {
     const first = m.date; const last = m.repeatTo ? m.repeatTo+'-31' : m.date;
@@ -16818,7 +16829,7 @@ function fcCompute(farm) {
   const actFeedLot = fH>0 ? fW/fH : 0, actFcr = fH>0 ? fcrW/fH : 0, actPiglet = pH>0 ? pW/pH : 0;
   // タンク実績ベースの飼料費/出荷頭：期間の飼料使用量(t)×実際の単価 ÷ 同期間の出荷頭数。
   // ロット別FCR（豚舎按分）が農場によって極端に低く出ることがあるため、こちらを標準とし、取れない時のみロット別を使う
-  let tankFeed = 0, tankInfo = null;
+  let tankFeed = 0, tankInfo = null, recentPrice = 0;
   {
     const curMon = _fcYmd(new Date()).slice(0,7);
     let mons = [...new Set(DATA.feedTank.filter(r=>r.farm===farm && r.date).map(r=>r.date.slice(0,7)))].sort()
@@ -16830,7 +16841,7 @@ function fcCompute(farm) {
       const cost = tons*1000*calcBlendedFeedPricePerKg(farm, fromM, toM);
       const lotFarm = {}; DATA.lots.forEach(l=>lotFarm[l.id]=l.farm);
       const heads = DATA.ships.filter(x=>lotFarm[x.lot_id]===farm && x.shipped_at && x.count>0 && x.shipped_at.slice(0,7)>=fromM && x.shipped_at.slice(0,7)<=toM).reduce((a,x)=>a+x.count,0);
-      if(heads>0 && cost>0) { tankFeed = cost/heads; tankInfo = { fromM, toM, tons, cost, heads }; }
+      if(heads>0 && cost>0) { tankFeed = cost/heads; tankInfo = { fromM, toM, tons, cost, heads, nMon: mons.length }; recentPrice = calcBlendedFeedPricePerKg(farm, mons[Math.max(0,mons.length-3)], toM) || 0; }
     }
   }
   const actFeed = tankFeed>0 ? tankFeed : actFeedLot;
@@ -16866,6 +16877,13 @@ function fcCompute(farm) {
 
   // 売上単価の優先順位：月ごとの手入力 ＞ 前提欄の売上上書き ＞ 販売条件（過去の枝肉重量・格付けに当てはめ） ＞ 実績平均
   const globalRevOv = num('fc-ov-rev');
+  // 飼料費：在庫・導入・出荷が安定している前提で「毎月同じ使用量(t)」×「四半期ごとの飼料単価」。前提欄で出荷頭あたり飼料費を上書きした場合・タンク実績が無い場合は出荷頭あたり方式
+  const fa = CASH.fcAssume;
+  const tonsDef = tankInfo ? tankInfo.tons / tankInfo.nMon : null;
+  const tonsUse = (fa.qty[farm]!==undefined && fa.qty[farm]!=='' && !isNaN(+fa.qty[farm])) ? +fa.qty[farm] : tonsDef;
+  const useMonthly = tonsUse!=null && tonsUse>0 && recentPrice>0 && num('fc-ov-feed')===null;
+  const qkey = mon => mon.slice(0,4)+'-Q'+(Math.floor((+mon.slice(5,7)-1)/3)+1);
+  const priceQ = mon => { const v = fa.price[qkey(mon)]; return (v!==undefined && v!=='' && !isNaN(+v)) ? +v : recentPrice; };
   const termMemo = new Map();
   const termsUsed = [];
   const monthsData = months.map(mon => {
@@ -16879,10 +16897,16 @@ function fcCompute(farm) {
       const tr = termMemo.get(term);
       if(tr) { price = tr.perHead; kgPrice = tr.perKg; src = term.label || (term.from.replace('-','/')+'〜の条件'); if(!termsUsed.includes(term)) termsUsed.push(term); }
     }
-    return { mon, h, stock: byMon[mon].stock, price, hasOv, src, kgPrice, rev: h*price, fd: h*feed, pg: h*pigletPerShipped };
+    return { mon, h, stock: byMon[mon].stock, price, hasOv, src, kgPrice, rev: h*price, fd: useMonthly ? tonsUse*1000*priceQ(mon) : h*feed, pg: h*pigletPerShipped };
   });
-  return { farm, monthsData, termsUsed, planHead: plans.reduce((a,p)=>a+p.c,0), stockHead, includeStock, refN: refLots.length, totalIntro, avgShipDays, actAcc, accOv, actFcr, feed, tankInfo, actFeedLot, detN: det.length, actRev, piglet };
+  return { farm, monthsData, termsUsed, planHead: plans.reduce((a,p)=>a+p.c,0), stockHead, includeStock, refN: refLots.length, totalIntro, avgShipDays, actAcc, accOv, actFcr, feed, tankInfo, actFeedLot, detN: det.length, actRev, piglet, feedMonthly:useMonthly, feedFor: useMonthly ? (m=>tonsUse*1000*priceQ(m)) : null, tonsUse, tonsDef, recentPrice, quarters:[...new Set(months.map(qkey))] };
 }
+
+function fcSetFeedQty(farm, v) { if(v===''||isNaN(+v)) delete CASH.fcAssume.qty[farm]; else CASH.fcAssume.qty[farm] = +v; cfSave(); fcCalc(); }
+function fcSetFeedPrice(q, v) { if(v===''||isNaN(+v)) delete CASH.fcAssume.price[q]; else CASH.fcAssume.price[q] = +v; cfSave(); fcCalc(); }
+function fcSetSgaBase(v) { CASH.sga.base = (v===''||isNaN(+v)) ? 0 : +v; cfSave(); fcCalc(); }
+function fcSetSga(mon, v) { if(v===''||isNaN(+v)) delete CASH.sga.ov[mon]; else CASH.sga.ov[mon] = +v; cfSave(); fcCalc(); }
+const cfSgaFor = (mon) => (CASH.sga.ov[mon]!==undefined ? CASH.sga.ov[mon] : (CASH.sga.base||0));
 
 function fcCalc() {
   const body = document.getElementById('fc-body');
@@ -16897,12 +16921,15 @@ function fcCalc() {
 
   // 月別に合算（全農場の場合は農場ごとの値を足し上げる）
   const mons = [...new Set(ok.flatMap(r=>r.monthsData.map(x=>x.mon)))].sort();
-  let tH=0,tRev=0,tFeed=0,tPig=0;
+  let tH=0,tRev=0,tFeed=0,tPig=0,tSga=0;
   const rows = mons.map(mon => {
     const xs = ok.map(r=>r.monthsData.find(x=>x.mon===mon)).filter(Boolean);
     const h = xs.reduce((a,x)=>a+x.h,0), stock = xs.reduce((a,x)=>a+x.stock,0);
-    const rev = xs.reduce((a,x)=>a+x.rev,0), fd = xs.reduce((a,x)=>a+x.fd,0), pg = xs.reduce((a,x)=>a+x.pg,0);
+    // 毎月一定の飼料使用量方式の農場は、その月に出荷が無くても飼料費がかかる（合算表で他農場の出荷月に揃える）
+    const fd = xs.reduce((a,x)=>a+x.fd,0) + ok.filter(r=>r.feedFor && !r.monthsData.some(z=>z.mon===mon)).reduce((a,r)=>a+r.feedFor(mon),0);
+    const rev = xs.reduce((a,x)=>a+x.rev,0), pg = xs.reduce((a,x)=>a+x.pg,0);
     const gp = rev-fd-pg; tH+=h; tRev+=rev; tFeed+=fd; tPig+=pg;
+    const sga = isAll ? cfSgaFor(mon) : 0, op = gp - sga; tSga += sga;
     const [y,m] = mon.split('-');
     const srcTxt = (x) => x.src + (x.kgPrice ? ` ¥${Math.round(x.kgPrice)}/kg` : '');
     const priceCell = isAll
@@ -16914,13 +16941,28 @@ function fcCalc() {
       ${priceCell}
       <td class="mn">${fM(rev)}</td><td class="mn">${fM(fd)}</td><td class="mn">${fM(pg)}</td>
       <td class="mn" style="font-weight:600;color:${gp>=0?'var(--accent)':'var(--danger)'}">${fM(gp)}</td>
-      <td class="mn">${fM(h>0?gp/h:0)}</td></tr>`;
+      <td class="mn">${fM(h>0?gp/h:0)}</td>
+      ${isAll?`<td><input class="fi" style="padding:4px 6px;width:100px;${CASH.sga.ov[mon]!==undefined?'border-color:var(--accent)':''}" type="number" value="${Math.round(sga)}" onchange="fcSetSga('${mon}',this.value)"></td><td class="mn" style="font-weight:600;color:${op>=0?'var(--accent)':'var(--danger)'}">${fM(op)}</td>`:''}</tr>`;
   }).join('');
   const tGp = tRev-tFeed-tPig;
   const pc = tGp>=0 ? 'var(--accent)' : 'var(--danger)';
   const planHead = ok.reduce((a,r)=>a+r.planHead,0), stockHead = ok.reduce((a,r)=>a+r.stockHead,0);
   const includeStock = ok[0].includeStock;
   const title = isAll ? '全農場 合算' : FARMS[sel].name;
+
+  // 飼料の前提（毎月の使用量・四半期ごとの単価）と、販管費（全農場合算のとき）
+  const quarters = [...new Set(ok.flatMap(r=>r.quarters))].sort();
+  const qLabel = q => { const [y,qq] = q.split('-Q'); return `${y}年 ${(qq-1)*3+1}〜${qq*3}月`; };
+  const recent = ok.find(r=>r.recentPrice>0);
+  const feedBox = `<div class="card mb18"><div class="ch"><span class="ct">飼料費の前提（毎月一定の使用量 × 四半期ごとの単価）</span></div><div class="cb">
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px">${ok.map(r=>`<div class="fg"><label class="fl">${FARMS[r.farm].short} 毎月の使用量（t）<span style="color:var(--muted)">${r.tonsDef?`（実績平均 ${r.tonsDef.toFixed(1)}t）`:'（タンク実績なし）'}</span></label><input class="fi" type="number" step="0.1" style="width:130px" value="${CASH.fcAssume.qty[r.farm]!==undefined?CASH.fcAssume.qty[r.farm]:''}" placeholder="${r.tonsDef?r.tonsDef.toFixed(1):''}" onchange="fcSetFeedQty('${r.farm}',this.value)"></div>`).join('')}</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">${quarters.map(q=>`<div class="fg"><label class="fl">${qLabel(q)} 単価（円/kg）</label><input class="fi" type="number" step="0.1" style="width:130px" value="${CASH.fcAssume.price[q]!==undefined?CASH.fcAssume.price[q]:''}" placeholder="${recent?recent.recentPrice.toFixed(1):''}" onchange="fcSetFeedPrice('${q}',this.value)"></div>`).join('')}</div>
+    <div style="font-size:11px;color:var(--muted);margin-top:8px">※ 空欄は実績（使用量＝タンク実績の月平均、単価＝直近3か月の実際の単価）。単価は四半期ごとに変えられ、2農場共通です。${ok.some(r=>!r.feedMonthly)?'<br>⚠ '+ok.filter(r=>!r.feedMonthly).map(r=>FARMS[r.farm].short).join('・')+'：タンク実績が無い、または前提欄の「出荷頭あたり飼料費」を上書き中のため、出荷頭あたり方式で計算しています。':''}</div>
+  </div></div>`;
+  const sgaBox = isAll ? `<div class="card mb18"><div class="ch"><span class="ct">販管費（2農場合算）</span></div><div class="cb">
+    <div class="fg" style="max-width:260px"><label class="fl">月額の標準（円/月）</label><input class="fi" type="number" style="width:160px" value="${CASH.sga.base||''}" onchange="fcSetSgaBase(this.value)"></div>
+    <div style="font-size:11px;color:var(--muted);margin-top:8px">※ 月ごとに変える場合は、下の月別表の「販管費」欄を直接書き換えてください（緑枠＝個別設定、空にすると標準額に戻る）。営業利益＝粗利 − 販管費。資金繰管理（全農場合算）にも、来月以降の出金として反映されます。</div>
+  </div></div>` : '';
 
   const detail = ok.map(r => `
     <div class="card" style="margin-bottom:14px">
@@ -16938,20 +16980,23 @@ function fcCalc() {
     </div>`).join('');
 
   body.innerHTML = `
-    <div class="kgrid mb18" style="grid-template-columns:repeat(4,1fr)">
+    <div class="kgrid mb18" style="grid-template-columns:repeat(${isAll?5:4},1fr)">
       <div class="kcard g"><div class="kl">出荷予測頭数（合計）</div><div class="kv">${Math.round(tH)}<span class="ku">頭</span></div><div class="kd nt">導入予定${planHead}頭${includeStock?` ＋ 在庫${stockHead}頭`:''}</div></div>
       <div class="kcard c"><div class="kl">売上予測（合計）</div><div class="kv">${fM(tRev)}</div></div>
       <div class="kcard ${tGp>=0?'g':'r'}"><div class="kl">粗利予測（合計）</div><div class="kv" style="color:${pc}">${fM(tGp)}</div></div>
       <div class="kcard o"><div class="kl">粗利/出荷頭</div><div class="kv" style="color:${pc}">${fM(tH>0?tGp/tH:0)}</div></div>
+      ${isAll?`<div class="kcard ${tGp-tSga>=0?'g':'r'}"><div class="kl">営業利益（粗利 − 販管費）</div><div class="kv" style="color:${tGp-tSga>=0?'var(--accent)':'var(--danger)'}">${fM(tGp-tSga)}</div></div>`:''}
     </div>
+    ${feedBox}
+    ${sgaBox}
     <div class="card mb18">
       <div class="ch"><span class="ct">月別 出荷・売上・粗利の予測（${title}）</span></div>
       <div class="cb"><div style="overflow-x:auto">
-        <table class="pt"><thead><tr><th>出荷月</th><th>出荷頭数</th>${isAll?'<th>農場別頭数</th>':''}<th>${isAll?'平均売上単価':'売上単価(円/頭)'}</th><th>売上</th><th>飼料費</th><th>子豚費</th><th>粗利</th><th>粗利単価</th></tr></thead><tbody>
+        <table class="pt"><thead><tr><th>出荷月</th><th>出荷頭数</th>${isAll?'<th>農場別頭数</th>':''}<th>${isAll?'平均売上単価':'売上単価(円/頭)'}</th><th>売上</th><th>飼料費</th><th>子豚費</th><th>粗利</th><th>粗利単価</th>${isAll?'<th>販管費</th><th>営業利益</th>':''}</tr></thead><tbody>
           ${rows}
-          <tr class="rct" style="font-weight:700"><td>合計</td><td class="mn">${tH.toFixed(1)}頭</td>${isAll?'<td></td>':''}<td class="mn">${fM(tH>0?tRev/tH:0)}</td><td class="mn">${fM(tRev)}</td><td class="mn">${fM(tFeed)}</td><td class="mn">${fM(tPig)}</td><td class="mn" style="color:${pc}">${fM(tGp)}</td><td class="mn">${fM(tH>0?tGp/tH:0)}</td></tr>
+          <tr class="rct" style="font-weight:700"><td>合計</td><td class="mn">${tH.toFixed(1)}頭</td>${isAll?'<td></td>':''}<td class="mn">${fM(tH>0?tRev/tH:0)}</td><td class="mn">${fM(tRev)}</td><td class="mn">${fM(tFeed)}</td><td class="mn">${fM(tPig)}</td><td class="mn" style="color:${pc}">${fM(tGp)}</td><td class="mn">${fM(tH>0?tGp/tH:0)}</td>${isAll?`<td class="mn">${fM(tSga)}</td><td class="mn" style="color:${tGp-tSga>=0?'var(--accent)':'var(--danger)'}">${fM(tGp-tSga)}</td>`:''}</tr>
         </tbody></table></div>
-        <div style="font-size:11px;color:var(--muted);margin-top:8px">※ ${isAll?'全農場合算は各農場の導入予定・実績単価で計算した値の合計です（売上単価・導入予定の編集は農場を選んで行います）。':'売上単価は、登録した販売条件（建値・格落ち条件）を過去の枝肉重量・格付けに当てはめて出荷月ごとに自動計算します（未登録の月は実績平均）。月ごとに書き換えも可能です（緑枠＝手入力、空にすると自動に戻る）。'}子豚費は出荷頭数に按分（事故分を含む）。粗利は子豚費・飼料費のみ控除し、人件費・薬品費等は含みません。在庫分は導入済みのため子豚費も同じ単価で按分した標準粗利です。${noteErr?'<br>計算できなかった農場：'+noteErr:''}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:8px">※ ${isAll?'全農場合算は各農場の導入予定・実績単価で計算した値の合計です（売上単価・導入予定の編集は農場を選んで行います）。':'売上単価は、登録した販売条件（建値・格落ち条件）を過去の枝肉重量・格付けに当てはめて出荷月ごとに自動計算します（未登録の月は実績平均）。月ごとに書き換えも可能です（緑枠＝手入力、空にすると自動に戻る）。'}子豚費は出荷頭数に按分（事故分を含む）。粗利は子豚費・飼料費のみ控除します（人件費・薬品費などは、全農場合算の販管費で入力）。在庫分は導入済みのため子豚費も同じ単価で按分した標準粗利です。${noteErr?'<br>計算できなかった農場：'+noteErr:''}</div>
       </div>
     </div>
     ${detail}`;

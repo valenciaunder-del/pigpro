@@ -3709,7 +3709,10 @@ const api = {
   // Slaughter sheets
   getSlaughter: (farm) => {
     const q = farm && farm !== 'both' ? `?farm=eq.${farm}&order=shipped_at.desc` : '?order=shipped_at.desc';
-    return sbFetch('slaughter_sheets' + q);
+    return sbFetch('slaughter_sheets' + q).then(rows => { // 出荷先の表記ゆれを読み込み時に統一
+      if(Array.isArray(rows)) rows.forEach(r => { if(r.buyer) r.buyer = normalizeBuyer(r.buyer); });
+      return rows;
+    });
   },
   updateSlaughter: (id, data) => sbFetch(`slaughter_sheets?id=eq.${id}`, { method:'PATCH', headers:{'Content-Type':'application/json','Prefer':'return=representation'}, body: JSON.stringify(data) }),
   insertSlaughter: (data) => sbFetch('slaughter_sheets', {
@@ -11484,6 +11487,7 @@ function normalizeBuyer(name) {
   if(name.includes('仙台')) return '仙台中央卸売市場株式会社';
   if(name.includes('太田') || name.includes('庄内事業所')) return '太田産商株式会社';
   if(name.includes('伊藤忠')) return '伊藤忠飼料株式会社';
+  if(name.includes('日清丸紅')) return '日清丸紅飼料(株)';
   return name;
 }
 

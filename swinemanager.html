@@ -3165,8 +3165,14 @@ tbody td{padding:8px 10px;white-space:nowrap;}
 
       <div class="sep" style="margin:0 0 18px"></div>
 
+      <!-- 農場の切り替えタブ（農場ごとの設定は1農場ずつ表示） -->
+      <div id="fs-tabs" style="display:flex;gap:8px;margin-bottom:14px;position:sticky;top:0;z-index:2;background:var(--panel);padding:6px 0">
+        <button type="button" class="btn bs" id="fs-tab-farm1" onclick="fsTab('farm1')" style="flex:1"><span style="width:10px;height:10px;border-radius:50%;background:var(--f1);display:inline-block;margin-right:6px"></span>中田農場</button>
+        <button type="button" class="btn bs" id="fs-tab-farm2" onclick="fsTab('farm2')" style="flex:1"><span style="width:10px;height:10px;border-radius:50%;background:var(--f2);display:inline-block;margin-right:6px"></span>米山農場</button>
+      </div>
+
       <!-- 中田農場 -->
-      <div style="margin-bottom:18px">
+      <div id="fs-farm1" style="margin-bottom:18px">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:11px"><span style="width:11px;height:11px;border-radius:50%;background:var(--f1);display:inline-block"></span><strong style="color:var(--f1)">中田農場</strong></div>
         <div class="fg3">
           <div class="fg"><label class="fl">農場名</label><input class="fi" id="s1-name" value="中田農場"></div>
@@ -3218,10 +3224,10 @@ tbody td{padding:8px 10px;white-space:nowrap;}
         </div>
       </div>
 
-      <div class="sep" style="margin:0 0 18px"></div>
+      <div class="sep" id="fs-sep" style="margin:0 0 18px;display:none"></div>
 
       <!-- 米山農場 -->
-      <div>
+      <div id="fs-farm2" style="display:none">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:11px"><span style="width:11px;height:11px;border-radius:50%;background:var(--f2);display:inline-block"></span><strong style="color:var(--f2)">米山農場</strong></div>
         <div class="fg3">
           <div class="fg"><label class="fl">農場名</label><input class="fi" id="s2-name" value="米山農場"></div>
@@ -3276,12 +3282,12 @@ tbody td{padding:8px 10px;white-space:nowrap;}
       <!-- 豚舎・タンクNo設定 -->
       <div style="margin-top:18px">
         <div style="font-size:13px;font-weight:700;margin-bottom:10px;color:var(--accent)">🏠 豚舎・タンクNo設定</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
-          <div>
+        <div style="display:grid;grid-template-columns:1fr;gap:16px">
+          <div id="fs-barn-farm1">
             <div style="font-size:12px;font-weight:700;color:var(--muted2);margin-bottom:8px">中田農場</div>
             <div id="s1-barn-list" style="display:flex;flex-direction:column;gap:8px"></div>
           </div>
-          <div>
+          <div id="fs-barn-farm2" style="display:none">
             <div style="font-size:12px;font-weight:700;color:var(--muted2);margin-bottom:8px">米山農場</div>
             <div id="s2-barn-list" style="display:flex;flex-direction:column;gap:8px"></div>
           </div>
@@ -5375,7 +5381,15 @@ function st(grp, tid, el) {
 
 function om(id) {
   document.getElementById(id).classList.add('open');
-  if(id==='m-farm-set') initFarmSettingsModal();
+  if(id==='m-farm-set') { initFarmSettingsModal(); fsTab(typeof CF!=='undefined' && CF==='farm2' ? 'farm2' : 'farm1'); }
+}
+// 農場設定：農場タブの切り替え（入力内容は両農場とも保持され、保存時にまとめて保存される）
+function fsTab(farm) {
+  ['farm1','farm2'].forEach(f => {
+    [`fs-${f}`, `fs-barn-${f}`].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = (f===farm) ? '' : 'none'; });
+    const tb = document.getElementById('fs-tab-'+f);
+    if(tb) { tb.classList.toggle('bp', f===farm); tb.classList.toggle('bs', f!==farm); }
+  });
 }
 
 // 歩留まり行を追加

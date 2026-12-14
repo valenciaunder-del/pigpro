@@ -2358,117 +2358,31 @@ tbody td{padding:8px 10px;white-space:nowrap;}
 <!-- FEED PRICE MASTER -->
 <div class="page" id="page-feed-master">
   <div class="tabs mb18">
-    <div class="tab active" onclick="st('fm','fm-entry',this)">単価登録</div>
-    <div class="tab" onclick="st('fm','fm-brands',this)">銘柄一覧</div>
+    <div class="tab active" onclick="st('fm','fm-entry',this)">単価表</div>
+    <div class="tab" onclick="st('fm','fm-brands',this)">銘柄マスター</div>
   </div>
 
+  <!-- 単価表：銘柄 × 四半期のマトリクス（セルをクリックして直接編集） -->
   <div class="fm-c" id="fm-entry">
-  <div class="g2 mb18">
-    <!-- 単価設定フォーム -->
-    <div class="card" style="margin-bottom:0;border-top:3px solid var(--accent)">
-      <div class="ch"><span class="ct">飼料単価設定（四半期）</span></div>
-      <div class="cb">
-        <div class="alert i" style="margin-bottom:14px">ℹ️ <div>四半期ごとに飼料種類別の単価をトン単位で設定します。購入記録入力時に自動適用されます。</div></div>
-        <div class="fg4 mb16">
-          <div class="fg"><label class="fl">農場</label>
-            <select class="fs" id="fpm-farm"><option value="farm1">中田農場</option><option value="farm2">米山農場</option></select>
-          </div>
-          <div class="fg"><label class="fl">銘柄</label>
-            <div style="display:flex;gap:4px">
-              <select class="fs" id="fpm-brand" style="flex:1"></select>
-              <button type="button" class="btn bs sm" onclick="openAddBrandModal('fpm-brand')" title="新しい銘柄を追加" style="padding:0 10px">＋</button>
-            </div>
-          </div>
-          <div class="fg"><label class="fl">四半期</label>
-            <select class="fs" id="fpm-quarter">
-              <option value="2024-Q1">2024年 Q1（4〜6月）</option>
-              <option value="2024-Q2">2024年 Q2（7〜9月）</option>
-              <option value="2024-Q3">2024年 Q3（10〜12月）</option>
-              <option value="2024-Q4">2024年 Q4（1〜3月）</option>
-              <option value="2025-Q1">2025年 Q1（4〜6月）</option>
-              <option value="2025-Q2">2025年 Q2（7〜9月）</option>
-              <option value="2025-Q3">2025年 Q3（10〜12月）</option>
-              <option value="2025-Q4">2025年 Q4（1〜3月）</option>
-              <option value="2026-Q1">2026年 Q1（4〜6月）</option>
-              <option value="2026-Q2">2026年 Q2（7〜9月）</option>
-              <option value="2026-Q3">2026年 Q3（10〜12月）</option>
-              <option value="2026-Q4">2026年 Q4（1〜3月）</option>
-            </select>
-          </div>
-          <div class="fg"><label class="fl">備考</label><input class="fi" id="fpm-note" placeholder="例: 値上がり対応"></div>
-        </div>
-        <div style="font-size:11px;color:var(--muted);margin:-10px 0 14px">※単価は必ず銘柄を指定して登録してください。同じステージ（子豚用/肥育用等）で複数銘柄を同時に使う場合は、銘柄ごとに登録してください（購入記録の銘柄と自動的に紐付きます）。</div>
-        <!-- 3種類の単価を横並びで入力 -->
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:16px">
-          <div style="background:rgba(74,222,128,.06);border:1px solid rgba(74,222,128,.2);border-radius:8px;padding:14px">
-            <div style="font-size:12px;font-weight:600;color:var(--accent);margin-bottom:10px">🐷 後期用</div>
-            <div class="fg mb16"><label class="fl">飼料費（円/t）</label><input class="fi" type="number" id="fpm-p1" placeholder="例: 57000"></div>
-            <div class="fg mb16"><label class="fl">運賃（円/t）</label><input class="fi" type="number" id="fpm-f1" placeholder="例: 2000"></div>
-            <div style="font-size:11px;color:var(--muted)" id="fpm-p1-kg">合計 円/kg: -</div>
-          </div>
-          <div style="background:rgba(34,211,238,.06);border:1px solid rgba(34,211,238,.2);border-radius:8px;padding:14px">
-            <div style="font-size:12px;font-weight:600;color:var(--accent2);margin-bottom:10px">🐣 子豚用</div>
-            <div class="fg mb16"><label class="fl">飼料費（円/t）</label><input class="fi" type="number" id="fpm-p2" placeholder="例: 54000"></div>
-            <div class="fg mb16"><label class="fl">運賃（円/t）</label><input class="fi" type="number" id="fpm-f2" placeholder="例: 2000"></div>
-            <div style="font-size:11px;color:var(--muted)" id="fpm-p2-kg">合計 円/kg: -</div>
-          </div>
-          <div style="background:rgba(251,146,60,.06);border:1px solid rgba(251,146,60,.2);border-radius:8px;padding:14px">
-            <div style="font-size:12px;font-weight:600;color:var(--accent3);margin-bottom:10px">🥩 肥育用</div>
-            <div class="fg mb16"><label class="fl">飼料費（円/t）</label><input class="fi" type="number" id="fpm-p3" placeholder="例: 60000"></div>
-            <div class="fg mb16"><label class="fl">運賃（円/t）</label><input class="fi" type="number" id="fpm-f3" placeholder="例: 2000"></div>
-            <div style="font-size:11px;color:var(--muted)" id="fpm-p3-kg">合計 円/kg: -</div>
-          </div>
-        </div>
-        <button class="btn bp" onclick="saveFeedMaster()">✓ 単価を保存</button>
-        <button class="btn bs" onclick="clearFeedMasterForm()" style="margin-left:8px">クリア</button>
-      </div>
+    <div id="fm-toolbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px"></div>
+    <div id="fm-summary" class="kgrid mb18" style="grid-template-columns:repeat(3,1fr)"></div>
+    <div class="card mb18">
+      <div class="ch"><span class="ct">銘柄別 飼料単価（四半期）</span><span style="font-size:11px;color:var(--muted)">セルをクリックして編集 ／ Enterで保存</span></div>
+      <div class="tw" id="fm-matrix"></div>
     </div>
-    <!-- 設定済み単価一覧 -->
-    <div class="card" style="margin-bottom:0">
-      <div class="ch"><span class="ct">設定済み単価一覧</span>
-      </div>
-      <div class="tw">
-        <table>
-          <thead><tr>
-            <th style="position:sticky;left:0;background:var(--panel2);z-index:2;min-width:90px">農場</th>
-            <th style="position:sticky;left:90px;background:var(--panel2);z-index:2;min-width:100px;box-shadow:2px 0 4px rgba(0,0,0,.2)">四半期</th>
-            <th>豚舎</th><th>銘柄</th><th>後期用(飼料費+運賃)</th><th>子豚用(飼料費+運賃)</th><th>肥育用(飼料費+運賃)</th><th>備考</th><th></th>
-          </tr></thead>
-          <tbody id="fpm-tb"></tbody>
-        </table>
-      </div>
-    </div>
-  </div>
+    <details id="fm-legacy" class="card" style="padding:0">
+      <summary style="cursor:pointer;padding:12px 16px;font-size:12px;color:var(--muted2)" id="fm-legacy-sum">豚舎別・銘柄指定なしの旧形式の登録</summary>
+      <div class="tw"><table><thead><tr><th>農場</th><th>四半期</th><th>豚舎</th><th>銘柄</th><th>後期用</th><th>子豚用</th><th>肥育用</th><th>備考</th><th></th></tr></thead><tbody id="fpm-tb"></tbody></table></div>
+    </details>
   </div>
 
-  <!-- 銘柄一覧タブ -->
+  <!-- 銘柄マスター -->
   <div class="fm-c" id="fm-brands" style="display:none">
     <div class="card mb18">
       <div class="ch"><span class="ct">銘柄マスター</span></div>
       <div class="cb">
         <button class="btn bp sm mb16" onclick="openAddBrandModal(null)">＋ 新しい銘柄を追加</button>
         <div id="fbg-brand-list" style="display:flex;flex-wrap:wrap;gap:8px"></div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="ch"><span class="ct">銘柄別 単価一覧（四半期横並び）</span></div>
-      <div class="cb">
-        <div class="alert i mb16">ℹ️ <div>銘柄を選ぶと、そのステージ（子豚用/肥育用等）の飼料費・運賃だけが表示されます。単価は必ず銘柄を指定して登録してください。</div></div>
-        <div class="fg2 mb16">
-          <div class="fg"><label class="fl">農場</label>
-            <select class="fs" id="fbg-farm" onchange="onFbgFarmChange()">
-              <option value="farm1">中田農場</option><option value="farm2">米山農場</option>
-            </select>
-          </div>
-          <div class="fg"><label class="fl">銘柄</label>
-            <select class="fs" id="fbg-brand" onchange="rFeedBrandGrid()"></select>
-          </div>
-        </div>
-        <div class="tw"><table class="pt">
-          <thead><tr id="fbg-thead"></tr></thead>
-          <tbody id="fbg-tbody"></tbody>
-        </table></div>
       </div>
     </div>
   </div>
@@ -5254,7 +5168,7 @@ function switchFarm(f, el) {
   pill.className = 'fpill ' + (f==='both'?'bo':f==='farm1'?'f1':'f2');
   document.getElementById('fpill-txt').textContent = f==='both'?'全農場 合算':FARMS[f].name;
   // 入力フォームの農場セレクトをCFに同期（登録フォーム用）
-  ['co-farm','sa-farm','fl-farm','fp-farm','fpm-farm','fbg-farm','inv-farm','s-farm'].forEach(id=>{
+  ['co-farm','sa-farm','fl-farm','fp-farm','inv-farm','s-farm'].forEach(id=>{
     const el2 = document.getElementById(id);
     if(!el2) return;
     const hasOpt = [...el2.options].some(o=>o.value===f);
@@ -5338,7 +5252,7 @@ function st(grp, tid, el) {
   if(tid==='lt-list') rLotFull();
   if(tid==='pa-profit') rWeightProfitAnalysis();
   if(tid==='pa-barn') rBarnCompare();
-  if(tid==='fm-brands') { onFbgFarmChange(); }
+  if(tid==='fm-brands') { renderFbgBrandList(); }
   if(tid==='ft-inv-check') rInvCheck();
 }
 
@@ -17255,56 +17169,137 @@ function calcDailyFeedCostPerHead(farm, from, to) {
 // ══════════════════════════════════════════════
 // FEED PRICE MASTER
 // ══════════════════════════════════════════════
+// ══════════════════════════════════════════════
+// 飼料単価設定：銘柄 × 四半期のマトリクス（セルをクリックして飼料費・運賃を直接編集）
+// ══════════════════════════════════════════════
+const FM_UI = { farm:'', offset:0, unit:'t' }; // offset: 表示する四半期の窓を何四半期ずらすか
+const FM_STAGES = [['子豚用','🐣','var(--accent2)'],['肥育用','🥩','var(--accent3)'],['後期用','🐷','var(--accent)']];
+const _fmQ = {
+  now: () => dateToQuarter(_fcYmd(new Date())),
+  shift: (q, n) => { let [y,qq] = q.split('-Q').map(Number); let i = y*4 + (qq-1) + n; return Math.floor(i/4)+'-Q'+((i%4)+1); },
+  label: (q) => { const [y,qq] = q.split('-Q').map(Number); const m = [[4,6],[7,9],[10,12],[1,3]][qq-1]; return { fy:y+'年度', range:m[0]+'〜'+m[1]+'月', q:'Q'+qq }; },
+};
+function fmFarm() { if(!FM_UI.farm) FM_UI.farm = (CF==='farm2'?'farm2':'farm1'); return FM_UI.farm; }
+function fmRecs(farm) { return DATA.feedMaster.filter(r=>r.farm===farm && !r.barn && r.brand); }
+function fmRows(farm) { // 行＝(銘柄, 飼料種類)。銘柄マスターのステージ、無ければ単価データのある種類
+  const seen = new Map();
+  const add = (brand, type) => { if(!brand||!type) return; const k = brand+'|'+type; if(!seen.has(k)) seen.set(k, { brand, type }); };
+  (DATA.feedBrands||[]).forEach(b => { if(b.stage) add(b.name, b.stage); });
+  fmRecs(farm).forEach(r => add(r.brand, r.feed_type));
+  return [...seen.values()];
+}
+function fmCell(farm, brand, type, q) { return DATA.feedMaster.find(r=>r.farm===farm && !r.barn && r.brand===brand && r.feed_type===type && r.quarter===q); }
+function fmTotal(rec) { return rec ? (rec.price_per_ton||0)+(rec.freight_per_ton||0) : 0; }
+function fmFmt(t) { return FM_UI.unit==='kg' ? (t/1000).toFixed(1) : Math.round(t).toLocaleString(); }
+
 function rFeedMaster() {
-  const ff = CF==='both' ? 'all' : CF;
-  const items = DATA.feedMaster.filter(r => ff==='all'||r.farm===ff);
   fillFeedBrandSelects();
+  const farm = fmFarm();
+  const nowQ = _fmQ.now();
+  const cols = []; for(let i=-5;i<=2;i++) cols.push(_fmQ.shift(nowQ, i + FM_UI.offset*4));
+  const rows = fmRows(farm);
 
-  // 農場+豚舎+銘柄+四半期ごとにグループ化して表示
+  // ツールバー
+  const tb = document.getElementById('fm-toolbar');
+  tb.innerHTML = `
+    <div style="display:flex;gap:6px">${['farm1','farm2'].map(f=>`<button class="btn ${f===farm?'bp':'bs'}" onclick="FM_UI.farm='${f}';rFeedMaster()">${FARMS[f].short||FARMS[f].name}</button>`).join('')}</div>
+    <div style="display:flex;gap:6px;align-items:center">
+      <button class="btn bs sm" onclick="FM_UI.offset--;rFeedMaster()" title="過去へ">◀</button>
+      <button class="btn bs sm" onclick="FM_UI.offset=0;rFeedMaster()">今期</button>
+      <button class="btn bs sm" onclick="FM_UI.offset++;rFeedMaster()" title="先へ">▶</button>
+    </div>
+    <div style="display:flex;gap:0"><button class="btn ${FM_UI.unit==='t'?'bp':'bs'} sm" onclick="FM_UI.unit='t';rFeedMaster()" style="border-radius:6px 0 0 6px">円/t</button><button class="btn ${FM_UI.unit==='kg'?'bp':'bs'} sm" onclick="FM_UI.unit='kg';rFeedMaster()" style="border-radius:0 6px 6px 0">円/kg</button></div>
+    <div style="flex:1"></div>
+    <button class="btn bs sm" onclick="fmCopyForward()" title="今期の単価を、来期の空欄にコピーします">📋 来期へコピー</button>
+    <button class="btn bp sm" onclick="openAddBrandModal(null)">＋ 銘柄を追加</button>`;
+
+  // 今期の適用単価（種類ごとの銘柄平均）と前期比
+  const avgOf = (type, q) => { const v = fmRecs(farm).filter(r=>r.feed_type===type && r.quarter===q).map(fmTotal).filter(x=>x>0); return v.length ? v.reduce((a,x)=>a+x,0)/v.length : 0; };
+  document.getElementById('fm-summary').innerHTML = FM_STAGES.map(([type,ic,col]) => {
+    const cur = avgOf(type, nowQ), prev = avgOf(type, _fmQ.shift(nowQ,-1));
+    const d = cur && prev ? cur-prev : null;
+    return `<div class="kcard" style="border-top:3px solid ${col}"><div class="kl">${ic} ${type}（今期の平均）</div>
+      <div class="kv">${cur?fmFmt(cur):'-'}<span class="ku">${cur?(FM_UI.unit==='kg'?' 円/kg':' 円/t'):''}</span></div>
+      <div class="kd" style="color:${d===null?'var(--muted)':d>0?'var(--danger)':d<0?'var(--accent)':'var(--muted)'}">${d===null?'前期との比較なし':`前期比 ${d>0?'▲':d<0?'▼':'±'}${fmFmt(Math.abs(d))}`}</div></div>`;
+  }).join('');
+
+  // マトリクス
+  const head = `<tr><th style="min-width:200px;position:sticky;left:0;background:var(--panel2);z-index:2">銘柄</th>${cols.map(q=>{ const l=_fmQ.label(q); const isNow=q===nowQ; return `<th class="tr3" style="min-width:112px;${isNow?'background:rgba(74,222,128,.10);color:var(--accent)':''}">${l.fy} ${l.q}<div style="font-size:10px;font-weight:400;color:var(--muted)">${l.range}${isNow?' ・今期':''}</div></th>`; }).join('')}</tr>`;
+  let body = '';
+  FM_STAGES.forEach(([type,ic,col]) => {
+    const rs = rows.filter(r=>r.type===type).sort((a,b)=>a.brand.localeCompare(b.brand,'ja'));
+    if(!rs.length) return;
+    body += `<tr><td colspan="${cols.length+1}" style="background:var(--panel2);font-size:12px;font-weight:700;color:${col};padding:6px 10px">${ic} ${type}</td></tr>`;
+    rs.forEach(r => {
+      body += `<tr><td style="position:sticky;left:0;background:var(--panel);z-index:1;font-size:12px">${r.brand.replace(/（(子豚用|肥育用|後期用)）$/,'')}</td>` + cols.map((q,i) => {
+        const rec = fmCell(farm, r.brand, type, q), t = fmTotal(rec);
+        const prevRec = i>0 ? fmCell(farm, r.brand, type, cols[i-1]) : fmCell(farm, r.brand, type, _fmQ.shift(q,-1));
+        const pt = fmTotal(prevRec); const d = t && pt ? t-pt : null;
+        const key = encodeURIComponent(JSON.stringify([r.brand,type,q]));
+        const isNow = q===nowQ;
+        return `<td class="tr3" id="fmc-${key}" onclick="fmEdit('${key}')" style="cursor:pointer;${isNow?'background:rgba(74,222,128,.05);':''}">${t
+          ? `<div class="mn" style="font-weight:600">${fmFmt(t)}</div><div style="font-size:10px;color:var(--muted)">飼料${fmFmt(rec.price_per_ton||0)}＋運賃${fmFmt(rec.freight_per_ton||0)}</div>${d?`<div style="font-size:10px;color:${d>0?'var(--danger)':'var(--accent)'}">${d>0?'▲':'▼'}${fmFmt(Math.abs(d))}</div>`:''}`
+          : `<span style="color:var(--muted);font-size:16px">＋</span>`}</td>`;
+      }).join('') + '</tr>';
+    });
+  });
+  document.getElementById('fm-matrix').innerHTML = rows.length
+    ? `<table class="pt" style="min-width:${220+cols.length*112}px"><thead>${head}</thead><tbody>${body}</tbody></table>`
+    : '<div style="padding:24px;text-align:center;color:var(--muted)">銘柄が登録されていません。右上の「＋ 銘柄を追加」から登録してください（ステージ＝子豚用／肥育用／後期用を選びます）。</div>';
+
+  // 旧形式（豚舎別・銘柄指定なし）の登録。単価の計算には引き続き使われる
+  const legacy = DATA.feedMaster.filter(r => r.farm===farm && (r.barn || !r.brand));
   const grouped = {};
-  items.forEach(r => {
-    const key = r.farm+'|'+(r.barn||'')+'|'+(r.brand||'')+'|'+r.quarter;
-    if(!grouped[key]) grouped[key] = { farm:r.farm, barn:r.barn||'', brand:r.brand||'', quarter:r.quarter, note:r.note, prices:{} };
-    grouped[key].prices[r.feed_type] = { price:r.price_per_ton||0, freight:r.freight_per_ton||0 };
-  });
+  legacy.forEach(r => { const key = (r.barn||'')+'|'+(r.brand||'')+'|'+r.quarter; if(!grouped[key]) grouped[key] = { barn:r.barn||'', brand:r.brand||'', quarter:r.quarter, note:r.note, prices:{} }; grouped[key].prices[r.feed_type] = r; });
+  document.getElementById('fm-legacy').style.display = legacy.length ? '' : 'none';
+  document.getElementById('fm-legacy-sum').textContent = `豚舎別・銘柄指定なしの旧形式の登録（${Object.keys(grouped).length}件）― 単価の計算には引き続き使われます`;
+  const cell = (rec) => rec ? `${fM((rec.price_per_ton||0)+(rec.freight_per_ton||0))}/t` : '-';
+  document.getElementById('fpm-tb').innerHTML = Object.values(grouped).sort((a,b)=>b.quarter.localeCompare(a.quarter)).map(g=>`<tr>
+      <td>${fb(farm)}</td><td class="mn">${g.quarter}</td><td>${g.barn||'全豚舎共通'}</td><td>${g.brand||'銘柄問わず'}</td>
+      <td class="mn">${cell(g.prices['後期用'])}</td><td class="mn">${cell(g.prices['子豚用'])}</td><td class="mn">${cell(g.prices['肥育用'])}</td><td style="color:var(--muted)">${g.note||'-'}</td>
+      <td><button class="btn bd sm" onclick="delFeedMasterGroup('${farm}','${g.barn}','${g.brand}','${g.quarter}')">削除</button></td></tr>`).join('');
+}
 
-  const fmtCell = (p) => {
-    if(!p || (!p.price && !p.freight)) return '-';
-    const total = p.price + p.freight;
-    return `¥${fM(total)}/t<div style="font-size:10px;color:var(--muted)">（飼料${fM(p.price)}+運賃${fM(p.freight)}）</div>`;
-  };
-
-  document.getElementById('fpm-tb').innerHTML = Object.values(grouped).length
-    ? Object.values(grouped).sort((a,b)=> b.quarter.localeCompare(a.quarter) || a.barn.localeCompare(b.barn) || a.brand.localeCompare(b.brand)).map(g=>`<tr>
-        <td style="position:sticky;left:0;background:var(--panel);z-index:1;font-weight:600">${fb(g.farm)}</td>
-        <td class="mn" style="position:sticky;left:90px;background:var(--panel);z-index:1;font-weight:600;box-shadow:2px 0 4px rgba(0,0,0,.2)">${g.quarter}</td>
-        <td>${g.barn?`<span class="bdg">${g.barn}</span>`:'<span style="color:var(--muted)">全豚舎共通</span>'}</td>
-        <td style="color:var(--muted2);font-size:12px">${g.brand||'<span style="color:var(--muted)">銘柄問わず</span>'}</td>
-        <td class="mn ng">${fmtCell(g.prices['後期用'])}</td>
-        <td class="mn nn">${fmtCell(g.prices['子豚用'])}</td>
-        <td class="mn" style="color:var(--accent3)">${fmtCell(g.prices['肥育用'])}</td>
-        <td style="color:var(--muted)">${g.note||'-'}</td>
-        <td style="white-space:nowrap">
-          <button class="btn bs sm" onclick='editFeedMasterGroup(${JSON.stringify(g).replace(/'/g,"&apos;")})'>編集</button>
-          <button class="btn bd sm" onclick="delFeedMasterGroup('${g.farm}','${g.barn}','${g.brand}','${g.quarter}')">削除</button>
-        </td>
-      </tr>`).join('')
-    : '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:20px">単価が登録されていません</td></tr>';
-
-  // 合計 円/kg表示更新（飼料費・運賃どちらの変更でも再計算）
-  ['1','2','3'].forEach(n => {
-    const pEl = document.getElementById(`fpm-p${n}`);
-    const fEl = document.getElementById(`fpm-f${n}`);
-    const lbl = document.getElementById(`fpm-p${n}-kg`);
-    const update = () => {
-      const price = parseFloat(pEl?.value)||0;
-      const freight = parseFloat(fEl?.value)||0;
-      const total = price+freight;
-      if(lbl) lbl.textContent = total ? `合計 円/kg: ${(total/1000).toFixed(2)}` : '合計 円/kg: -';
-    };
-    if(pEl) pEl.oninput = update;
-    if(fEl) fEl.oninput = update;
-  });
+// セルをクリック → 飼料費・運賃の入力欄に切り替え
+function fmEdit(key) {
+  const [brand,type,q] = JSON.parse(decodeURIComponent(key));
+  const td = document.getElementById('fmc-'+key); if(!td) return;
+  if(td.querySelector('input')) return;
+  const rec = fmCell(fmFarm(), brand, type, q);
+  const ok = () => `fmSave('${key}')`;
+  td.onclick = null;
+  td.innerHTML = `<div style="display:flex;flex-direction:column;gap:3px;align-items:stretch" onclick="event.stopPropagation()">
+    <input class="fi" type="number" id="fme-p-${key}" value="${rec?(rec.price_per_ton||''):''}" placeholder="飼料費 円/t" style="padding:3px 6px;font-size:11px;width:104px" onkeydown="if(event.key==='Enter')${ok()};if(event.key==='Escape')rFeedMaster()">
+    <input class="fi" type="number" id="fme-f-${key}" value="${rec?(rec.freight_per_ton||''):''}" placeholder="運賃 円/t" style="padding:3px 6px;font-size:11px;width:104px" onkeydown="if(event.key==='Enter')${ok()};if(event.key==='Escape')rFeedMaster()">
+    <div style="display:flex;gap:3px"><button class="btn bp sm" style="padding:2px 8px;flex:1" onclick="${ok()}">✓</button><button class="btn bs sm" style="padding:2px 8px" onclick="rFeedMaster()">✕</button></div></div>`;
+  document.getElementById('fme-p-'+key).focus();
+}
+async function fmSave(key) {
+  const [brand,type,q] = JSON.parse(decodeURIComponent(key));
+  const farm = fmFarm();
+  const price = parseInt(document.getElementById('fme-p-'+key).value)||0;
+  const freight = parseInt(document.getElementById('fme-f-'+key).value)||0;
+  const existing = fmCell(farm, brand, type, q);
+  try {
+    if(!price && !freight) { if(existing) await api.deleteFeedMaster(existing.id); }
+    else await api.upsertFeedMaster({ farm, barn:'', brand, feed_type:type, quarter:q, price_per_ton:price, freight_per_ton:freight, note: existing?.note||null });
+    DATA.feedMaster = await api.getFeedMaster();
+    rFeedMaster();
+  } catch(e) { notif('保存エラー: '+e.message,'r'); }
+}
+// 今期の単価を、来期の空欄にコピー（既に入力済みのセルは変更しない）
+async function fmCopyForward() {
+  const farm = fmFarm(), nowQ = _fmQ.now(), nextQ = _fmQ.shift(nowQ,1);
+  const todo = fmRecs(farm).filter(r=>r.quarter===nowQ && ((r.price_per_ton||0)+(r.freight_per_ton||0))>0 && !fmCell(farm, r.brand, r.feed_type, nextQ));
+  if(!todo.length) { notif('コピーできる単価がありません（来期はすでに入力済みです）'); return; }
+  if(!confirm(`${FARMS[farm].name}の今期（${nowQ}）の単価${todo.length}件を、来期（${nextQ}）の空欄にコピーします。よろしいですか？`)) return;
+  showLoading('コピー中...');
+  try {
+    for(const r of todo) await api.upsertFeedMaster({ farm, barn:'', brand:r.brand, feed_type:r.feed_type, quarter:nextQ, price_per_ton:r.price_per_ton||0, freight_per_ton:r.freight_per_ton||0, note:r.note||null });
+    DATA.feedMaster = await api.getFeedMaster();
+    FM_UI.offset = 0; rFeedMaster(); notif(`来期の単価を${todo.length}件コピーしました。値上げ・値下げ分は各セルで修正してください`);
+  } catch(e) { notif('コピーエラー: '+e.message,'r'); }
+  finally { hideLoading(); }
 }
 
 // 銘柄マスターの選択肢を、画面上の全ての銘柄セレクトに反映する（飼料単価設定・飼料購入記録で共用）
@@ -17373,6 +17368,7 @@ async function submitNewBrand(targetSelectId) {
     DATA.feedBrands = await api.getFeedBrands();
     fillFeedBrandSelects();
     renderFbgBrandList();
+    if(typeof CP!=='undefined' && CP==='feed-master') rFeedMaster();
     document.getElementById('brand-add-modal')?.remove();
     if(targetSelectId) {
       const target = document.getElementById(targetSelectId);
@@ -17388,7 +17384,6 @@ async function submitNewBrand(targetSelectId) {
 // ══════════════════════════════════════════════
 // 銘柄一覧タブ（銘柄マスター管理 + 四半期横並び単価グリッド）
 // ══════════════════════════════════════════════
-const FBG_QUARTERS = ['2024-Q1','2024-Q2','2024-Q3','2024-Q4','2025-Q1','2025-Q2','2025-Q3','2025-Q4','2026-Q1','2026-Q2','2026-Q3','2026-Q4'];
 
 // 銘柄マスターのカード一覧（削除ボタン付き）
 function renderFbgBrandList() {
@@ -17418,131 +17413,16 @@ async function deleteFeedBrandMaster(id, name) {
     DATA.feedBrands = await api.getFeedBrands();
     fillFeedBrandSelects();
     renderFbgBrandList();
-    rFeedBrandGrid();
+    rFeedMaster();
     notif('削除しました');
   } catch(e) { notif('削除エラー: '+e.message, 'r'); }
 }
 
-// 農場変更時に豚舎選択肢を更新してグリッドを再描画
-function onFbgFarmChange() {
-  const farm = document.getElementById('fbg-farm')?.value || 'farm1';
-  renderFbgBrandList();
-  fillFeedBrandSelects();
-  rFeedBrandGrid();
-}
 
-// 農場・銘柄を選んだ状態で、四半期を列に、飼料費/運賃を行にしたグリッドを描画
-function rFeedBrandGrid() {
-  const theadEl = document.getElementById('fbg-thead');
-  const tbodyEl = document.getElementById('fbg-tbody');
-  if(!theadEl || !tbodyEl) return;
 
-  const farm  = document.getElementById('fbg-farm')?.value || 'farm1';
-  const brand = document.getElementById('fbg-brand')?.value || '';
 
-  theadEl.innerHTML = '<th style="min-width:110px">項目</th>' + FBG_QUARTERS.map(q=>`<th class="tr3" style="min-width:80px">${q}</th>`).join('');
 
-  // 銘柄にステージ（子豚用/肥育用/後期用）が設定されていれば、そのステージの2行（飼料費・運賃）だけを表示
-  const brandInfo = brand ? (DATA.feedBrands||[]).find(b=>b.name===brand) : null;
-  const rows = (brandInfo && brandInfo.stage)
-    ? [
-        { label:`${brandInfo.stage} 飼料費`, feedType:brandInfo.stage, field:'price_per_ton' },
-        { label:`${brandInfo.stage} 運賃`,   feedType:brandInfo.stage, field:'freight_per_ton' },
-      ]
-    : [
-        { label:'後期用 飼料費', feedType:'後期用', field:'price_per_ton' },
-        { label:'後期用 運賃',   feedType:'後期用', field:'freight_per_ton' },
-        { label:'子豚用 飼料費', feedType:'子豚用', field:'price_per_ton' },
-        { label:'子豚用 運賃',   feedType:'子豚用', field:'freight_per_ton' },
-        { label:'肥育用 飼料費', feedType:'肥育用', field:'price_per_ton' },
-        { label:'肥育用 運賃',   feedType:'肥育用', field:'freight_per_ton' },
-      ];
 
-  tbodyEl.innerHTML = rows.map(r => {
-    const cells = FBG_QUARTERS.map(q => {
-      const rec = DATA.feedMaster.find(x=>x.farm===farm && !x.barn && (x.brand||'')===brand && x.feed_type===r.feedType && x.quarter===q);
-      const val = rec ? (rec[r.field]||'') : '';
-      const cellId = `fbg-cell-${r.feedType}-${r.field}-${q}`;
-      return `<td class="tr3"><input class="fi" type="number" id="${cellId}" value="${val}" placeholder="-" style="width:76px;font-size:11px;padding:4px 6px" onchange="saveFbgCell('${r.feedType}','${r.field}','${q}')"></td>`;
-    }).join('');
-    return `<tr><td style="font-size:12px;white-space:nowrap;color:var(--muted2)">${r.label}</td>${cells}</tr>`;
-  }).join('');
-}
-
-// グリッドの1セル編集を即座に保存（price/freightのもう片方は既存値を保持。両方0/空なら削除）
-// 銘柄一覧グリッドは常に銘柄を指定する運用のため、barnは常に空（全豚舎共通の扱い）で保存する
-async function saveFbgCell(feedType, field, quarter) {
-  const farm  = document.getElementById('fbg-farm')?.value || 'farm1';
-  const brand = document.getElementById('fbg-brand')?.value || '';
-  const cellId = `fbg-cell-${feedType}-${field}-${quarter}`;
-  const val = parseInt(document.getElementById(cellId)?.value) || 0;
-
-  const existing = DATA.feedMaster.find(x=>x.farm===farm && !x.barn && (x.brand||'')===brand && x.feed_type===feedType && x.quarter===quarter);
-  const price   = field==='price_per_ton'   ? val : (existing?.price_per_ton||0);
-  const freight = field==='freight_per_ton' ? val : (existing?.freight_per_ton||0);
-
-  try {
-    if(!price && !freight) {
-      if(existing) await api.deleteFeedMaster(existing.id);
-    } else {
-      await api.upsertFeedMaster({ farm, barn:'', brand, feed_type:feedType, quarter, price_per_ton:price, freight_per_ton:freight, note: existing?.note||null });
-    }
-    DATA.feedMaster = await api.getFeedMaster();
-  } catch(e) { notif('保存エラー: '+e.message, 'r'); }
-}
-
-// 一覧の「編集」クリックでフォームに値を読み込む
-function editFeedMasterGroup(g) {
-  document.getElementById('fpm-farm').value = g.farm;
-  document.getElementById('fpm-brand').value = g.brand||'';
-  document.getElementById('fpm-quarter').value = g.quarter;
-  document.getElementById('fpm-note').value = g.note||'';
-  const map = { '後期用':'1', '子豚用':'2', '肥育用':'3' };
-  Object.entries(map).forEach(([type,n])=>{
-    const p = g.prices[type] || {price:0,freight:0};
-    const pEl = document.getElementById(`fpm-p${n}`);
-    const fEl = document.getElementById(`fpm-f${n}`);
-    if(pEl) pEl.value = p.price || '';
-    if(fEl) fEl.value = p.freight || '';
-    if(pEl) pEl.dispatchEvent(new Event('input'));
-  });
-  notif(`${g.farm==='farm1'?'中田農場':'米山農場'} / ${g.brand||'（未設定）'} / ${g.quarter} を編集モードで読み込みました`);
-}
-
-function clearFeedMasterForm() {
-  ['fpm-p1','fpm-f1','fpm-p2','fpm-f2','fpm-p3','fpm-f3','fpm-note'].forEach(id=>{
-    const el=document.getElementById(id); if(el){ el.value=''; el.dispatchEvent(new Event('input')); }
-  });
-}
-
-async function saveFeedMaster() {
-  const farm = document.getElementById('fpm-farm').value;
-  const brand = document.getElementById('fpm-brand')?.value || '';
-  const quarter = document.getElementById('fpm-quarter').value;
-  const note = document.getElementById('fpm-note').value||null;
-  const prices = [
-    { feed_type:'後期用', pEl:'fpm-p1', fEl:'fpm-f1' },
-    { feed_type:'子豚用', pEl:'fpm-p2', fEl:'fpm-f2' },
-    { feed_type:'肥育用', pEl:'fpm-p3', fEl:'fpm-f3' },
-  ];
-  const hasAny = prices.some(p => document.getElementById(p.pEl).value || document.getElementById(p.fEl).value);
-  if(!hasAny) { notif('飼料費または運賃を1つ以上入力してください','r'); return; }
-  if(!brand) { notif('銘柄を選択してください','r'); return; }
-
-  showLoading('保存中...');
-  try {
-    for(const p of prices) {
-      const priceVal = parseInt(document.getElementById(p.pEl).value)||0;
-      const freightVal = parseInt(document.getElementById(p.fEl).value)||0;
-      if(!priceVal && !freightVal) continue;
-      await api.upsertFeedMaster({ farm, barn:'', brand, feed_type:p.feed_type, quarter, price_per_ton:priceVal, freight_per_ton:freightVal, note });
-    }
-    DATA.feedMaster = await api.getFeedMaster();
-    rFeedMaster(); notif(`飼料単価を保存しました（${brand}）`);
-    clearFeedMasterForm();
-  } catch(e) { notif('保存エラー: '+e.message,'r'); }
-  finally { hideLoading(); }
-}
 
 async function delFeedMasterGroup(farm, barn, brand, quarter) {
   const barnLabel = barn||'全豚舎共通';

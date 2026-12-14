@@ -244,37 +244,24 @@ tbody td{padding:8px 10px;white-space:nowrap;}
     </div>
   </div>
   <div class="sb-sec">メイン</div>
-  <div class="nv active" onclick="gp('dashboard',this)"><span class="ic">📊</span><span>ダッシュボード</span></div>
-  <div class="sb-sec">成績管理</div>
-  <div class="nv" onclick="gp('lot',this)"><span class="ic">📦</span><span>ロット管理</span></div>
-  <div class="nv" onclick="gp('performance',this)"><span class="ic">📈</span><span>成績分析</span></div>
-  <div class="nv" onclick="gp('shipping',this)"><span class="ic">🚚</span><span>出荷管理</span></div>
-  <div class="nv" onclick="gp('slaughter',this)"><span class="ic">📄</span><span>仕切書取込（FAX）</span></div>
-  <div class="nv" onclick="gp('sl-history',this)"><span class="ic">📋</span><span>仕切書履歴</span></div>
-  <div class="nv" onclick="gp('carcass-analysis',this)"><span class="ic">📊</span><span>枝肉分析</span></div>
-  <div class="nv" onclick="gp('price-analysis',this)"><span class="ic">💱</span><span>枝肉単価分析</span></div>
-  <div class="nv" onclick="gp('terms',this)"><span class="ic">📑</span><span>販売条件設定</span></div>
-  <div class="nv" onclick="gp('sim',this)"><span class="ic">🧮</span><span>販売条件シミュレーター</span></div>
-  <div class="nv" onclick="gp('forecast',this)"><span class="ic">🔮</span><span>粗利予測（導入計画）</span></div>
-  <div class="sb-sec">収支管理</div>
-  <div class="nv" onclick="gp('cash',this)"><span class="ic">🏦</span><span>資金繰管理</span></div>
-  <div class="nv" onclick="gp('pnl',this)"><span class="ic">💹</span><span>収支比較</span></div>
-  <div class="nv" onclick="gp('cost',this)"><span class="ic">💴</span><span>コスト管理</span></div>
-  <div class="nv" onclick="gp('sales',this)"><span class="ic">💰</span><span>売上・利益</span></div>
-  <div class="nv" onclick="gp('monthly-sales',this)"><span class="ic">📒</span><span>月次売上明細</span></div>
-  <div class="nv" onclick="gp('accident',this)"><span class="ic">⚠️</span><span>事故損失・在庫評価</span></div>
-  <div class="nv" onclick="gp('production-cost',this)"><span class="ic">🧮</span><span>生産コスト</span></div>
-  <div class="nv" onclick="gp('daily',this)"><span class="ic">📅</span><span>日次表</span></div>
-  <div class="sb-sec">資材管理</div>
-  <div class="nv" onclick="gp('feed-master',this)"><span class="ic">💹</span><span>飼料単価設定</span></div>
-  <div class="nv" onclick="gp('feed-purchase',this)"><span class="ic">🌾</span><span>飼料購入記録</span></div>
-  <div class="nv" onclick="gp('feed-tank',this)"><span class="ic">🛢️</span><span>飼料タンク管理</span></div>
-  <div class="nv" onclick="gp('headdays',this)"><span class="ic">🗓️</span><span>頭日数・飼料使用推定</span></div>
-  <div class="sb-sec">レポート</div>
-  <div class="nv" onclick="gp('report',this)"><span class="ic">📋</span><span>月次レポート</span></div>
-  <div class="nv" onclick="gp('abl',this)"><span class="ic">🏦</span><span>融資資料（ABL）</span></div>
-  <div class="nv" onclick="gp('mf-import',this)"><span class="ic">📥</span><span>MF取込</span></div>
-  <div class="nv" onclick="gp('confirm',this)"><span class="ic">✅</span><span>月次確定</span></div>
+  <div class="nv active" data-pages="dashboard" onclick="gpGroup('dashboard')"><span class="ic">📊</span><span>ダッシュボード</span></div>
+  <div class="sb-sec">生産</div>
+  <div class="nv" data-pages="lot" onclick="gpGroup('lot')"><span class="ic">📦</span><span>ロット管理</span></div>
+  <div class="nv" data-pages="performance" onclick="gpGroup('performance')"><span class="ic">📈</span><span>成績分析</span></div>
+  <div class="nv" data-pages="shipping" onclick="gpGroup('shipping')"><span class="ic">🚚</span><span>出荷管理</span></div>
+  <div class="nv" data-pages="daily" onclick="gpGroup('daily')"><span class="ic">📅</span><span>日次表</span></div>
+  <div class="sb-sec">販売</div>
+  <div class="nv" data-pages="slaughter sl-history" onclick="gpGroup('slaughter')"><span class="ic">📄</span><span>仕切書</span></div>
+  <div class="nv" data-pages="carcass-analysis price-analysis" onclick="gpGroup('carcass-analysis')"><span class="ic">📊</span><span>枝肉分析</span></div>
+  <div class="nv" data-pages="terms sim" onclick="gpGroup('terms')"><span class="ic">📑</span><span>販売条件</span></div>
+  <div class="sb-sec">飼料</div>
+  <div class="nv" data-pages="feed-master feed-purchase feed-tank headdays" onclick="gpGroup('feed-master')"><span class="ic">🌾</span><span>飼料</span></div>
+  <div class="sb-sec">計画・資金</div>
+  <div class="nv" data-pages="forecast cash" onclick="gpGroup('forecast')"><span class="ic">🔮</span><span>粗利予測・資金繰</span></div>
+  <div class="sb-sec">収支</div>
+  <div class="nv" data-pages="pnl sales monthly-sales cost production-cost accident" onclick="gpGroup('pnl')"><span class="ic">💹</span><span>収支</span></div>
+  <div class="sb-sec">月次</div>
+  <div class="nv" data-pages="confirm report mf-import abl" onclick="gpGroup('confirm')"><span class="ic">✅</span><span>月次処理</span></div>
   <div class="sb-bot" id="sb-info">読み込み中...</div>
   <div class="sb-user" id="sb-user">
     <span class="sb-user-email" id="sb-user-email">-</span>
@@ -5358,9 +5345,44 @@ function gp(id, el) {
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.getElementById('page-'+id).classList.add('active');
   document.getElementById('pg-title').textContent = PTL[id]||id;
-  if(el) { document.querySelectorAll('.nv').forEach(n=>n.classList.remove('active')); el.classList.add('active'); }
+  // サイドバーの強調：このページを含むメニュー項目（グループ）を探して点灯（プログラムからの遷移でも正しく強調される）
+  const nav = document.querySelector('.nv[data-pages~="'+id+'"]') || el;
+  if(nav) { document.querySelectorAll('.nv').forEach(n=>n.classList.remove('active')); nav.classList.add('active'); }
+  // グループ内のタブの強調と、最後に開いたタブの記憶
+  document.querySelectorAll('.gtabs .tab').forEach(t => t.classList.toggle('active', t.dataset.page===id));
+  { const gi = gpGroupIdx(id); if(gi>=0) GP_LASTG[gi] = id; }
   CP = id; renderPage(id);
 }
+// ── メニューのグループ化：複数ページを1つのメニュー項目にまとめ、各ページ上部のタブで切り替える ──
+const GP_GROUPS = [
+  [['slaughter','取込（FAX）'],['sl-history','履歴']],
+  [['carcass-analysis','枝肉分析'],['price-analysis','枝肉単価分析']],
+  [['terms','条件設定'],['sim','シミュレーター']],
+  [['feed-master','単価設定'],['feed-purchase','購入記録'],['feed-tank','タンク管理'],['headdays','頭日数・使用推定']],
+  [['forecast','粗利予測（導入計画）'],['cash','資金繰管理']],
+  [['pnl','収支比較'],['sales','売上・利益'],['monthly-sales','月次売上明細'],['cost','コスト管理'],['production-cost','生産コスト'],['accident','事故損失・在庫評価']],
+  [['confirm','月次確定'],['report','月次レポート'],['mf-import','MF取込'],['abl','融資資料（ABL）']]
+];
+const GP_LASTG = {};
+function gpGroupIdx(id) { return GP_GROUPS.findIndex(g=>g.some(x=>x[0]===id)); }
+function gpGroup(first) { // メニュー項目クリック：そのグループで最後に開いていたタブ（無ければ先頭）を開く
+  const gi = gpGroupIdx(first);
+  gp(gi>=0 && GP_LASTG[gi] ? GP_LASTG[gi] : first);
+}
+function initGroupTabs() {
+  GP_GROUPS.forEach((g, gi) => {
+    g.forEach(([id]) => {
+      const page = document.getElementById('page-'+id);
+      if(!page || page.querySelector(':scope > .gtabs')) return;
+      const bar = document.createElement('div');
+      bar.className = 'tabs gtabs';
+      bar.style.cssText = 'flex-wrap:wrap;margin-bottom:14px';
+      bar.innerHTML = g.map(([pid, label]) => `<div class="tab ${pid===id?'active':''}" data-page="${pid}" onclick="gp('${pid}')">${label}</div>`).join('');
+      page.insertBefore(bar, page.firstChild);
+    });
+  });
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', initGroupTabs); else initGroupTabs();
 
 function st(grp, tid, el) {
   document.querySelectorAll('.'+grp+'-c').forEach(c=>{c.style.display='none';c.classList.remove('active');});

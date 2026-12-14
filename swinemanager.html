@@ -173,7 +173,6 @@ tbody td{padding:8px 10px;white-space:nowrap;}
   .content{padding:0;overflow:visible;}
   body{background:white;color:#111;}
   .card{border:1px solid #ccc;box-shadow:none;}
-  #daily-card{page-break-inside:avoid;}
   .nb{color:#c00!important;}.ng{color:#080!important;}.nw{color:#960!important;}
 }
 /* MF Import */
@@ -249,7 +248,6 @@ tbody td{padding:8px 10px;white-space:nowrap;}
   <div class="nv" data-pages="lot" onclick="gpGroup('lot')"><span class="ic">📦</span><span>ロット管理</span></div>
   <div class="nv" data-pages="performance" onclick="gpGroup('performance')"><span class="ic">📈</span><span>成績分析</span></div>
   <div class="nv" data-pages="shipping" onclick="gpGroup('shipping')"><span class="ic">🚚</span><span>出荷管理</span></div>
-  <div class="nv" data-pages="daily" onclick="gpGroup('daily')"><span class="ic">📅</span><span>日次表</span></div>
   <div class="sb-sec">販売</div>
   <div class="nv" data-pages="slaughter sl-history" onclick="gpGroup('slaughter')"><span class="ic">📄</span><span>仕切書</span></div>
   <div class="nv" data-pages="carcass-analysis price-analysis" onclick="gpGroup('carcass-analysis')"><span class="ic">📊</span><span>枝肉分析</span></div>
@@ -350,28 +348,6 @@ tbody td{padding:8px 10px;white-space:nowrap;}
     <div style="display:flex;gap:8px;margin-top:16px">
       <button class="btn bp" style="flex:1" onclick="saveEditBreakdown()">✓ 保存</button>
       <button class="btn bs" onclick="closeEditBreakdown()">キャンセル</button>
-    </div>
-  </div>
-</div>
-
-<!-- 日次表編集モーダル -->
-<div id="daily-edit-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:1000;align-items:center;justify-content:center">
-  <div style="background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:24px;width:340px;max-width:95vw">
-    <div style="font-size:16px;font-weight:700;margin-bottom:16px" id="daily-edit-title">日次データ編集</div>
-    <div class="g2" style="gap:12px">
-      <div class="fg"><label class="fl">在場頭数</label><input class="fs" type="number" id="de-stock" placeholder="自動計算"></div>
-      <div class="fg"><label class="fl">入荷頭数</label><input class="fs" type="number" id="de-in" placeholder="0"></div>
-      <div class="fg"><label class="fl">出荷頭数</label><input class="fs" type="number" id="de-out" placeholder="0"></div>
-      <div class="fg"><label class="fl">事故頭数</label><input class="fs" type="number" id="de-death" placeholder="0"></div>
-      <div class="fg"><label class="fl">飼料費（円）</label><input class="fs" type="number" id="de-feed" placeholder="0"></div>
-      <div class="fg"><label class="fl">出荷売上（円）</label><input class="fs" type="number" id="de-sales" placeholder="0"></div>
-      <div class="fg"><label class="fl">粗利益（円）</label><input class="fs" type="number" id="de-profit" placeholder="自動計算"></div>
-      <div class="fg"><label class="fl">在庫評価額（円）</label><input class="fs" type="number" id="de-stock-val" placeholder="0"></div>
-    </div>
-    <div style="font-size:11px;color:var(--muted);margin-top:10px">※棚卸データが存在する場合は上書きします</div>
-    <div style="display:flex;gap:8px;margin-top:16px">
-      <button class="btn bp" style="flex:1" onclick="saveDailyEdit()">✓ 保存</button>
-      <button class="btn bs" onclick="closeDailyEdit()">キャンセル</button>
     </div>
   </div>
 </div>
@@ -2379,41 +2355,6 @@ tbody td{padding:8px 10px;white-space:nowrap;}
 </div>
 
 <!-- DAILY TABLE -->
-<div class="page" id="page-daily">
-  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:16px">
-    <div style="font-family:var(--disp);font-size:18px;font-weight:700">日次集計表</div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <select class="fs" id="daily-mon-y" onchange="syncMon('daily-mon');rDaily()" style="width:78px"></select><select class="fs" id="daily-mon-m" onchange="syncMon('daily-mon');rDaily()" style="width:58px"></select><input type="hidden" id="daily-mon">
-      <button class="btn bs sm" onclick="printDaily()">🖨 印刷</button>
-    </div>
-  </div>
-  <div class="card" id="daily-card">
-    <div class="ch">
-      <span class="ct" id="daily-title">-</span>
-      <span class="bdg gr" id="daily-badge">-</span>
-    </div>
-    <div class="tw" id="daily-wrap">
-      <table id="daily-table">
-        <thead>
-          <tr>
-            <th style="width:50px">日付</th>
-            <th class="tr3">在場頭数</th>
-            <th class="tr3">入荷</th>
-            <th class="tr3">出荷</th>
-            <th class="tr3">死廃</th>
-            <th class="tr3">飼料費(日)</th>
-            <th class="tr3">出荷売上</th>
-            <th class="tr3 nb">損益(日)</th>
-            <th class="tr3 nb">損益(累計)</th>
-          </tr>
-        </thead>
-        <tbody id="daily-tb"></tbody>
-        <tfoot id="daily-foot"></tfoot>
-      </table>
-    </div>
-  </div>
-</div>
-
 <!-- FEED PRICE MASTER -->
 <div class="page" id="page-feed-master">
   <div class="tabs mb18">
@@ -5339,7 +5280,7 @@ function updateSBInfo() {
 // ══════════════════════════════════════════════
 // NAVIGATION
 // ══════════════════════════════════════════════
-const PTL = { dashboard:'ダッシュボード',lot:'ロット管理',performance:'成績分析',shipping:'出荷管理',slaughter:'仕切書取込（FAX）','sl-history':'仕切書履歴','carcass-analysis':'枝肉分析','price-analysis':'枝肉単価分析',terms:'販売条件設定',sim:'販売条件シミュレーター',forecast:'粗利予測（導入計画）',cash:'資金繰管理','production-cost':'生産コスト',pnl:'収支比較',cost:'コスト管理',sales:'売上・利益','monthly-sales':'月次売上明細',accident:'事故損失・在庫評価',daily:'日次表','feed-master':'飼料単価設定','feed-purchase':'飼料購入記録','feed-tank':'飼料タンク管理',headdays:'頭日数・飼料使用推定',inventory:'在庫・飼料管理',report:'月次レポート',abl:'融資資料（ABL）','mf-import':'MF取込（マネーフォワード）',confirm:'月次確定' };
+const PTL = { dashboard:'ダッシュボード',lot:'ロット管理',performance:'成績分析',shipping:'出荷管理',slaughter:'仕切書取込（FAX）','sl-history':'仕切書履歴','carcass-analysis':'枝肉分析','price-analysis':'枝肉単価分析',terms:'販売条件設定',sim:'販売条件シミュレーター',forecast:'粗利予測（導入計画）',cash:'資金繰管理','production-cost':'生産コスト',pnl:'収支比較',cost:'コスト管理',sales:'売上・利益','monthly-sales':'月次売上明細',accident:'事故損失・在庫評価','feed-master':'飼料単価設定','feed-purchase':'飼料購入記録','feed-tank':'飼料タンク管理',headdays:'頭日数・飼料使用推定',inventory:'在庫・飼料管理',report:'月次レポート',abl:'融資資料（ABL）','mf-import':'MF取込（マネーフォワード）',confirm:'月次確定' };
 
 function gp(id, el) {
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
@@ -5670,7 +5611,6 @@ function renderPage(id) {
   if(id==='monthly-sales') { initMsdSelectors(); rMonthlySales(); }
   if(id==='accident')   rAccident();
   if(id==='production-cost') rProdCost();
-  if(id==='daily')      rDaily();
   if(id==='feed-master')   rFeedMaster();
   if(id==='feed-purchase') { rFeedPurchase(); fillFeedBrandSelects(); onFpBrandChange(); }
   if(id==='feed-tank')     rFeedTank();
@@ -9693,11 +9633,11 @@ async function unlockMonth(farm, mon) {
 }
 
 async function adoptCalc(farm, mon, label) {
-  notif(`${label}：計算値を採用しました（手動修正が必要な場合は日次表で編集してください）`);
+  notif(`${label}：計算値を採用しました`);
 }
 
 async function adoptInv(farm, mon, label) {
-  notif(`${label}：棚卸値を採用しました（手動修正が必要な場合は日次表で編集してください）`);
+  notif(`${label}：棚卸値を採用しました`);
 }
 
 function rReport() {
@@ -11358,200 +11298,6 @@ async function saveProdCost() {
   finally { hideLoading(); }
 }
 
-// ══════════════════════════════════════════════
-// DAILY TABLE
-// ══════════════════════════════════════════════
-// 日次表編集
-let _dailyEditDate = null;
-let _dailyEditFarm = null;
-
-function editDailyRow(dateStr, farm) {
-  _dailyEditDate = dateStr;
-  _dailyEditFarm = farm;
-  const inv = DATA.invDaily.find(r => r.farm === farm && r.date === dateStr);
-  document.getElementById('daily-edit-title').textContent = `${dateStr} 日次データ編集`;
-  document.getElementById('de-stock').value    = inv?.stock_head || '';
-  document.getElementById('de-in').value       = inv?.in_head || '';
-  document.getElementById('de-out').value      = inv?.out_head || '';
-  document.getElementById('de-death').value    = inv?.accident_head || '';
-  document.getElementById('de-feed').value     = inv?.feed_amount || '';
-  document.getElementById('de-sales').value    = inv?.carcass_amount || '';
-  document.getElementById('de-profit').value   = inv?.gross_profit || '';
-  document.getElementById('de-stock-val').value= inv?.stock_value || '';
-  const modal = document.getElementById('daily-edit-modal');
-  modal.style.display = 'flex';
-}
-
-function closeDailyEdit() {
-  document.getElementById('daily-edit-modal').style.display = 'none';
-}
-
-async function saveDailyEdit() {
-  if(!_dailyEditDate || !_dailyEditFarm) return;
-  const getVal = id => parseInt(document.getElementById(id).value) || 0;
-  const getFloat = id => parseFloat(document.getElementById(id).value) || 0;
-
-  const inv = DATA.invDaily.find(r => r.farm === _dailyEditFarm && r.date === _dailyEditDate);
-  const feedAmt  = getVal('de-feed');
-  const salesAmt = getVal('de-sales');
-  const data = {
-    farm:             _dailyEditFarm,
-    date:             _dailyEditDate,
-    stock_head:       getVal('de-stock') || inv?.stock_head || 0,
-    in_head:          getVal('de-in'),
-    out_head:         getVal('de-out'),
-    accident_head:    getVal('de-death'),
-    feed_amount:      feedAmt,
-    carcass_amount:   salesAmt,
-    gross_profit:     getVal('de-profit') || (salesAmt - feedAmt),
-    stock_value:      getVal('de-stock-val') || inv?.stock_value || 0,
-    accident_amount:  inv?.accident_amount || 0,
-    out_amount:       inv?.out_amount || 0,
-    pig_amount:       inv?.pig_amount || 0,
-    medicine_amount:  inv?.medicine_amount || 0,
-    stock_unit_price: inv?.stock_unit_price || 0,
-  };
-
-  showLoading('保存中...');
-  try {
-    await api.upsertInvDaily([data]);
-    DATA.invDaily = await api.getInvDaily();
-    closeDailyEdit();
-    rDaily();
-    notif(`${_dailyEditDate} のデータを更新しました`);
-  } catch(e) {
-    notif('保存エラー: ' + e.message, 'r');
-  } finally {
-    hideLoading();
-  }
-}
-
-function rDaily() {
-  const mon  = document.getElementById('daily-mon')?.value  || new Date().toISOString().slice(0,7);
-  const farm = CF==='both' ? 'both' : CF;
-  if(!document.getElementById('daily-mon').value) document.getElementById('daily-mon').value = mon;
-
-  const [y, m] = mon.split('-').map(Number);
-  const daysInMonth = new Date(y, m, 0).getDate();
-  const farmLabel = farm==='both' ? '全農場 合算' : FARMS[farm]?.name || farm;
-
-  document.getElementById('daily-title').textContent = `${mon} 日次集計表`;
-  document.getElementById('daily-badge').textContent = farmLabel;
-
-  // 常に各種記録（仕切書・事故・ロット登録）からリアルタイム集計
-  const invRows = [];  // 棚卸取込データは使用しない
-  const hasInvData = false;
-  const srcBadge = `<span class="bdg gr" style="margin-left:8px;font-size:10px">仕切書・事故・ロット登録から自動集計</span>`;
-  document.getElementById('daily-badge').innerHTML = farmLabel + srcBadge;
-
-  let cumPnL = 0;
-  const rows = [];
-  let monthTotals = { inHead:0, outHead:0, deathHead:0, feedCost:0, shipSales:0, pnl:0, grossProfit:0 };
-
-  // 月初在場頭数：ロット登録から計算（導入 − 月初までの出荷 − 事故）
-  let runningHeads = (() => {
-    const cutoff = mon + '-01';
-    const intro = DATA.lots.filter(l=>(farm==='both'||l.farm===farm)&&l.start_date&&l.start_date<cutoff).reduce((a,l)=>a+(l.count||0),0);
-    const shipped = DATA.ships.filter(s=>(farm==='both'||s.farm===farm)&&s.shipped_at&&s.shipped_at<cutoff).reduce((a,s)=>a+(s.count||0),0);
-    const dead = calcAccidentOnly(DATA.deaths.filter(x=>(farm==='both'||x.farm===farm)&&(x.occurred_at||'').substring(0,10)<cutoff));
-    return Math.max(0, intro - shipped - dead);
-  })();
-
-  for(let d=1; d<=daysInMonth; d++) {
-    const dateStr = `${mon}-${String(d).padStart(2,'0')}`;
-
-    // 棚卸データを最優先
-    const inv = invRows.find(r=>r.date===dateStr);
-
-    let inHead, outHead, deathHead, feedCost, shipSales, dayPnL, stockHead, hasData;
-
-    if(inv) {
-      // ── 棚卸データから全項目を取得 ──
-      inHead    = inv.in_head||0;
-      outHead   = inv.out_head||0;
-      deathHead = inv.accident_head||0;
-      feedCost  = inv.feed_amount||0;
-      // 出荷売上は枝肉金額があればそちら、なければ出荷記録から
-      const dayShipsInv = DATA.ships.filter(s=>(farm==='both'||s.farm===farm)&&s.shipped_at===dateStr);
-      shipSales = inv.carcass_amount||dayShipsInv.reduce((a,s)=>a+Math.round((s.carcass_weight||0)*(s.unit_price||0)*s.count),0);
-      // 粗利益は棚卸データから直接取得
-      dayPnL = inv.gross_profit !== 0 ? (inv.gross_profit||shipSales-feedCost) : (shipSales-feedCost);
-      stockHead = inv.stock_head||0;
-      runningHeads = stockHead; // 棚卸の在庫頭数を使用
-      hasData = true;
-    } else {
-      // ── 各種記録から集計（フォールバック）──
-      inHead = DATA.lots.filter(l=>(farm==='both'||l.farm===farm)&&l.start_date===dateStr).reduce((a,l)=>a+l.count,0);
-      const dayShips = DATA.ships.filter(s=>(farm==='both'||s.farm===farm)&&s.shipped_at===dateStr);
-      outHead   = dayShips.reduce((a,s)=>a+s.count,0);
-      shipSales = dayShips.reduce((a,s)=>a+Math.round((s.carcass_weight||0)*(s.unit_price||0)*s.count),0);
-      deathHead = DATA.deaths.filter(x=>(farm==='both'||x.farm===farm)&&x.occurred_at===dateStr).reduce((a,x)=>a+x.count,0);
-      const feedCostFromPurchase = getFeedPurchaseCostByDate(farm, dateStr);
-      const feedCostFromRecords  = DATA.feeds.filter(f=>(farm==='both'||f.farm===farm)&&f.fed_at===dateStr).reduce((a,f)=>a+(f.amount_kg||0)*(f.unit_price||0),0);
-      feedCost = feedCostFromPurchase || feedCostFromRecords;
-      dayPnL = shipSales - feedCost;
-      runningHeads += inHead - outHead - deathHead;
-      stockHead = runningHeads;
-      hasData = !!(inHead||outHead||deathHead||feedCost||shipSales);
-    }
-
-    cumPnL += dayPnL;
-    monthTotals.inHead    += inHead;
-    monthTotals.outHead   += outHead;
-    monthTotals.deathHead += deathHead;
-    monthTotals.feedCost  += feedCost;
-    monthTotals.shipSales += shipSales;
-    monthTotals.pnl       += dayPnL;
-
-    // 在庫単価（棚卸データがある場合）
-    const unitPrice = inv?.stock_unit_price ? Math.round(inv.stock_unit_price).toLocaleString() : '';
-
-    rows.push(`<tr style="${!hasData&&!inv?'opacity:.35':''}" id="daily-row-${dateStr}">
-      <td class="mn" style="color:${inv?'var(--text)':'var(--muted2)'};padding:6px 10px">
-        ${d}日
-      </td>
-      <td class="tr3 mn">${stockHead.toLocaleString()}</td>
-      <td class="tr3 mn ${inHead?'ng':''}">${inHead||'-'}</td>
-      <td class="tr3 mn ${outHead?'nn':''}">${outHead||'-'}</td>
-      <td class="tr3 mn ${deathHead?'nb':''}">${deathHead||'-'}</td>
-      <td class="tr3 mn ${feedCost?'nw':''}">${feedCost?fM(Math.round(feedCost)):'-'}</td>
-      <td class="tr3 mn ${shipSales?'ng':''}">${shipSales?fM(shipSales):'-'}</td>
-      <td class="tr3 mn ${dayPnL>0?'ng':dayPnL<0?'nb':''}">${hasData||inv?fM(dayPnL):'-'}</td>
-      <td class="tr3 mn ${cumPnL>0?'ng':cumPnL<0?'nb':''}" style="font-weight:${hasData||inv?600:400}">${hasData||inv?fM(cumPnL):'-'}</td>
-      ${inv&&unitPrice?`<td class="tr3 mn" style="font-size:11px;color:var(--muted2)">${unitPrice}</td>`:'<td></td>'}
-    </tr>`);
-  }
-
-  // テーブルヘッダーに在庫単価列を追加
-  const thead = document.querySelector('#daily-table thead tr');
-  if(thead && hasInvData) {
-    if(!document.getElementById('daily-th-unitprice')) {
-      const th = document.createElement('th');
-      th.id = 'daily-th-unitprice';
-      th.className = 'tr3';
-      th.textContent = '在庫単価';
-      thead.appendChild(th);
-    }
-  }
-
-  document.getElementById('daily-tb').innerHTML = rows.join('');
-  document.getElementById('daily-foot').innerHTML = `
-    <tr style="background:rgba(42,48,69,.5);font-weight:700;border-top:2px solid var(--border)">
-      <td style="padding:8px 10px;font-size:12px;color:var(--muted2)">月　計</td>
-      <td class="tr3 mn">-</td>
-      <td class="tr3 mn ng">${monthTotals.inHead||'-'}</td>
-      <td class="tr3 mn nn">${monthTotals.outHead||'-'}</td>
-      <td class="tr3 mn nb">${monthTotals.deathHead||'-'}</td>
-      <td class="tr3 mn nw">${monthTotals.feedCost?fM(Math.round(monthTotals.feedCost)):'-'}</td>
-      <td class="tr3 mn ng">${monthTotals.shipSales?fM(monthTotals.shipSales):'-'}</td>
-      <td class="tr3 mn ${monthTotals.pnl>0?'ng':'nb'}" style="font-size:14px">${fM(monthTotals.pnl)}</td>
-      <td class="tr3 mn ${cumPnL>0?'ng':'nb'}" style="font-size:15px;font-weight:700">${fM(cumPnL)}</td>
-      <td></td>
-    </tr>
-    ${hasInvData?`<tr><td colspan="10" style="padding:6px 10px;font-size:11px;color:var(--muted)">📋 棚卸データから自動生成（在場頭数・入出荷・事故・飼料費・粗利益）</td></tr>`:''}`;
-}
-
-function printDaily() { window.print(); }
 
 // ══════════════════════════════════════════════
 // FILE FINGERPRINT（重複チェック）
@@ -19126,7 +18872,7 @@ function fillSelects() {
   });
   // 生産コスト・日次の月初期化
   const mon2 = new Date().toISOString().slice(0,7);
-  ['pc-mon','daily-mon'].forEach(id=>{ const el=document.getElementById(id); if(el&&!el.value) el.value=mon2; });
+  ['pc-mon'].forEach(id=>{ const el=document.getElementById(id); if(el&&!el.value) el.value=mon2; });
 }
 
 async function recalcAllLiveWeights() {
